@@ -29,6 +29,7 @@ from flax import linen as nn
 from tongue import Tongue
 from constriction import ThroatConstriction, LipConstriction
 from glottis import glottis_make_waveform
+from tract_associative import process_diams_associative
 from utils.misc import unnormalize_params, upsample_frames
 
 
@@ -123,7 +124,12 @@ class VocalTract(nn.Module):
     glottal_reflection: float = 0.75
     lip_reflection: float = -0.85
 
+    backend: str = "scan"
+    exact: bool = False
+
     def setup(self):
+        if self.backend not in ("scan", "associative_scan"):
+            raise ValueError(f"Unknown tract backend: {self.backend}")
         self.key = self.make_rng("key")
 
         physical = PhysicalTract(
@@ -159,6 +165,16 @@ class VocalTract(nn.Module):
             self.sample_rate,
             self.key
         )
+
+        if self.backend == "associative_scan":
+            return process_diams_associative(
+                waveform,
+                diams,
+                self.glottal_reflection,
+                self.lip_reflection,
+                frame_size=self.frame_len,
+                exact=self.exact
+            )
 
         return process_diams(
             waveform,

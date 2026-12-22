@@ -115,6 +115,8 @@ def main(cfg: Config) -> None:
         frame_len=cfg.general.frame_length,
         sample_rate=cfg.general.sample_rate,
         f0s=jnp.array(freqs).reshape(len(freqs), 1),
+        backend=cfg.tract.backend,
+        exact=cfg.tract.exact,
     )
     init_key = PRNG_key.split()
     params = tract.init(init_key)
