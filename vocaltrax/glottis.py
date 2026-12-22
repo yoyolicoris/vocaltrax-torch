@@ -45,29 +45,17 @@ def glottis_make_waveform(
     if n_frames > 1:
         n_frames -= 1
         frame_len = jnp.shape(frame_len)[0]
-        n = frame_len * n_frames
-        wav_len = 1 / jnp.ravel(upsample_frames(freqs, frame_len))
-        t = jnp.arange(n) * T
-
-        def process_accumulate(accumulate, new):
-            ti, wav_leni = new
-            condition = ti + accumulate > wav_leni
-            accumulate = jnp.where(condition, accumulate - wav_leni, accumulate)
-            return accumulate, accumulate
-
-        _, accumulate = jax.lax.scan(process_accumulate, 0.0, (t, wav_len))
-        t += accumulate
-
-        t /= wav_len
+        freqs = jnp.ravel(upsample_frames(freqs, frame_len))
+        # Position within the glottal cycle. Unvoiced samples stay at its start, which is silent
+        t = jnp.where(freqs > 0, jnp.cumsum(freqs * T) % 1, 0.0)
     else:
         n = frame_len
         wav_len = 1 / freqs[0]
         t = jnp.mod(jnp.arange(n) * T, wav_len) / wav_len
 
     keys = jax.random.split(key, n_frames)
-    def one_frame(carry, input):
-        tensenessi, t_slice, key = input
-        params = setup_lf(tensenessi)  # Parallelizable?
+    def one_frame(tensenessi, t_slice, key):
+        params = setup_lf(tensenessi)
 
         greaterIdx = t_slice > params["Te"]
         result = jnp.where(
@@ -88,11 +76,9 @@ def glottis_make_waveform(
         )
         aspiration *= 0.2
         result += aspiration
-        return 0.0, result
+        return result
 
-    _, result = jax.lax.scan(
-        one_frame, 0.0, (tenseness[:-1], t.reshape(n_frames, frame_len), keys)
-    )
+    result = jax.vmap(one_frame)(tenseness[:-1], t.reshape(n_frames, frame_len), keys)
     return jnp.ravel(result)
 
 def setup_lf(tenseness):

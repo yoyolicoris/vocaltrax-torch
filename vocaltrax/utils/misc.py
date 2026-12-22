@@ -46,17 +46,9 @@ def upsample_frames(frames, upsample_factor):
     if n_frames == 1:
         samples = jnp.repeat(frames, upsample_factor, axis=0)
         return samples
-    interp = jnp.array([jnp.arange(upsample_factor) / upsample_factor])
-
-    def one_frame(carry, x):
-        curr = jnp.array([x])
-        return curr, jnp.transpose(
-            jnp.matmul(jnp.transpose(carry), (1 - interp))
-            + jnp.matmul(jnp.transpose(curr), interp)
-        )
-
-    _, stacked_samples = jax.lax.scan(one_frame, jnp.array([frames[0]]), frames[1:])
-    return jnp.reshape(stacked_samples, (upsample_factor * (n_frames - 1), n_dims))
+    interp = (jnp.arange(upsample_factor) / upsample_factor)[None, :, None]
+    samples = frames[:-1, None] * (1 - interp) + frames[1:, None] * interp
+    return jnp.reshape(samples, (upsample_factor * (n_frames - 1), n_dims))
 
 def unnormalize_params(normalized_params, minimum, maximum):
     return minimum + normalized_params * (maximum - minimum)
