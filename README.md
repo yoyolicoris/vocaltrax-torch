@@ -8,8 +8,8 @@ A PyTorch port of [VocalTrax](https://github.com/PapayaResearch/vocaltrax), whic
 ## How it works
 
 ### The original system
-VocalTrax models the tract as a tube of 44 sections, each carrying a wave $R_j$ towards the lips and a wave $L_j$ towards the glottis.
-Every junction between two sections reflects part of both waves, by a coefficient $r_j$ that follows from their areas (leaving out a small damping):
+VocalTrax models the tract as a tube of 44 sections, each carrying a wave $`R_j`$ towards the lips and a wave $`L_j`$ towards the glottis.
+Every junction between two sections reflects part of both waves, by a coefficient $`r_j`$ that follows from their areas (leaving out a small damping):
 
 ```math
 \begin{aligned}
@@ -18,12 +18,12 @@ L_j &\leftarrow L_{j+1} + r_j\,(R_j + L_{j+1}).
 \end{aligned}
 ```
 
-All 88 waves are updated twice per audio sample, at $n$ and $n + 1/2$, in a loop.
+All 88 waves are updated twice per audio sample, at $`n`$ and $`n + 1/2`$, in a loop.
 The updates are tiny and each one waits for the last, so a GPU can't speed them up.
 
 ### As a state space
 An update is linear, and moves every wave to a neighbouring junction: from an even one to an odd one, or the other way round.
-With $\mathbf{z}_\text{e}$ the waves that arrive at the even junctions and $\mathbf{z}_\text{o}$ those that arrive at the odd ones,
+With $`\mathbf{z}_\text{e}`$ the waves that arrive at the even junctions and $`\mathbf{z}_\text{o}`$ those that arrive at the odd ones,
 
 ```math
 \begin{bmatrix} \mathbf{z}_\text{e} \\ \mathbf{z}_\text{o} \end{bmatrix}\!\left[n + \tfrac{1}{2}\right]
@@ -34,10 +34,10 @@ With $\mathbf{z}_\text{e}$ the waves that arrive at the even junctions and $\mat
 \begin{bmatrix} \mathbf{0} \\ \mathbf{b} \end{bmatrix} x[n],
 ```
 
-where $\mathbf{E}$ scatters at the even junctions and $\mathbf{O}$ at the odd ones.
+where $`\mathbf{E}`$ scatters at the even junctions and $`\mathbf{O}`$ at the odd ones.
 
 ### One step per sample
-The updates at $n$ and $n + 1/2$ combine into a block-diagonal matrix:
+The updates at $`n`$ and $`n + 1/2`$ combine into a block-diagonal matrix:
 
 ```math
 \begin{bmatrix} \mathbf{0} & \mathbf{O}[n + \tfrac{1}{2}] \\ \mathbf{E}[n + \tfrac{1}{2}] & \mathbf{0} \end{bmatrix}
@@ -46,13 +46,13 @@ The updates at $n$ and $n + 1/2$ combine into a block-diagonal matrix:
 \begin{bmatrix} \mathbf{O}[n + \tfrac{1}{2}]\,\mathbf{E}[n] & \mathbf{0} \\ \mathbf{0} & \mathbf{E}[n + \tfrac{1}{2}]\,\mathbf{O}[n] \end{bmatrix}.
 ```
 
-The 88 waves are therefore two sets of 44 that never meet, and the tract is a state space with one step per sample, $\mathbf{h}[n+1] = \mathbf{A}[n]\,\mathbf{h}[n] + \mathbf{B}[n]\,x[n]$.
+The 88 waves are therefore two sets of 44 that never meet, and the tract is a state space with one step per sample, $`\mathbf{h}[n+1] = \mathbf{A}[n]\,\mathbf{h}[n] + \mathbf{B}[n]\,x[n]`$.
 In this form the steps no longer have to run one by one.
 [philtorch](https://github.com/yoyolicoris/philtorch) computes them using parallel scan on the GPU, along with their gradients.
 
 ### Exact version
 The original uses the same reflections and source for both updates of a sample.
-The state is all 88 waves, $\mathbf{h} = (\mathbf{z}_\text{e}, \mathbf{z}_\text{o})$, with
+The state is all 88 waves, $`\mathbf{h} = (\mathbf{z}_\text{e}, \mathbf{z}_\text{o})`$, with
 
 ```math
 \mathbf{A}[n] = \begin{bmatrix} \mathbf{O}[n]\,\mathbf{E}[n] & \mathbf{0} \\ \mathbf{0} & \mathbf{E}[n]\,\mathbf{O}[n] \end{bmatrix},
@@ -60,7 +60,7 @@ The state is all 88 waves, $\mathbf{h} = (\mathbf{z}_\text{e}, \mathbf{z}_\text{
 \mathbf{B}[n] = \begin{bmatrix} \mathbf{O}[n]\,\mathbf{b} \\ \mathbf{b} \end{bmatrix}.
 ```
 
-With $s$ the wave that arrives at the lips, the output is
+With $`s`$ the wave that arrives at the lips, the output is
 
 ```math
 y[n] = \frac{s[n + \tfrac{1}{2}] + s[n+1]}{4}.
@@ -69,8 +69,8 @@ y[n] = \frac{s[n + \tfrac{1}{2}] + s[n+1]}{4}.
 
 ### Folded version
 The two blocks apply the same matrices in a different order, so they are nearly the same filter.
-We keep only the first one, with $\mathbf{O}$ taken halfway to the next sample.
-The state is 44 waves, $\mathbf{h} = \mathbf{z}_\text{e}$, with
+We keep only the first one, with $`\mathbf{O}`$ taken halfway to the next sample.
+The state is 44 waves, $`\mathbf{h} = \mathbf{z}_\text{e}`$, with
 
 ```math
 \mathbf{A}[n] = \mathbf{O}[n + \tfrac{1}{2}]\,\mathbf{E}[n],
@@ -84,7 +84,7 @@ This takes half the time and memory, and in our tests the output differs from th
 
 ### Running the exact version with philtorch  
 The waveguide filter of philtorch always scatters at the even junctions first, but the second block starts at the odd ones.
-We therefore track its waves half a sample later, $\mathbf{h}_2[n] = \mathbf{O}[n]\,\mathbf{z}_\text{o}[n]$, which turns its $A$ and $B$ matrices into $\mathbf{O}[n+1]\,\mathbf{E}[n]$ and $\mathbf{O}[n+1]\,\mathbf{b}$.
+We therefore track its waves half a sample later, $`\mathbf{h}_2[n] = \mathbf{O}[n]\,\mathbf{z}_\text{o}[n]`$, which turns its $`A`$ and $`B`$ matrices into $`\mathbf{O}[n+1]\,\mathbf{E}[n]`$ and $`\mathbf{O}[n+1]\,\mathbf{b}`$.
 Both blocks then have the same form and run as a batch of two.
 
 ## Usage
