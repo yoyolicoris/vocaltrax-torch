@@ -37,17 +37,13 @@ import numpy as np
 import scipy.signal
 import soundfile
 import torch
-from omegaconf import OmegaConf
+from omegaconf import DictConfig, OmegaConf
 from tqdm import tqdm
 
-from .config import Config
 from .tract import VocalTract
 from .utils.hydra import print_config
 from .utils.misc import mse
 from .utils.pitch import estimate_f0
-
-config_store = hydra.core.config_store.ConfigStore.instance()
-config_store.store(name="base_config", node=Config)
 
 
 def resolve_device(name: str) -> str:
@@ -86,7 +82,7 @@ def smooth(params, blend: float) -> None:
 
 
 @hydra.main(config_path="conf", config_name="config", version_base="1.3")
-def main(cfg: Config) -> None:
+def main(cfg: DictConfig) -> None:
     OmegaConf.resolve(cfg)
     print_config(cfg)
 
