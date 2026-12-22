@@ -220,7 +220,7 @@ def process_diams(
         scan_fn = scan_fn or _scan_simulation
         return scan_fn(reflections, input, glottal_reflection, lip_reflection)
 
-    # junction coefficients k_0..k_S, with one extra step for the output average
+    # junction coefficients k_0..k_S
     k = torch.cat(
         [
             reflections.new_full((n, 1), glottal_reflection),
@@ -229,13 +229,15 @@ def process_diams(
         ],
         1,
     )
-    k = torch.cat([k, k[-1:]])
     next_k = torch.cat([k[1:], k[-1:]])
     odd = torch.arange(k.size(1), device=k.device) % 2 == 1
     if exact:
         k = torch.stack([k, torch.where(odd, next_k, k)])
     else:
         k = torch.where(odd, torch.lerp(k, next_k, 0.5), k)
+    # The wave that reaches the lips at the end of a sample is read at the next step,
+    # so run one more. Its k and x are never used.
+    k = F.pad(k, (0, 0, 0, 1))
     x = F.pad(input, (0, 1))
     gain = k.new_full((k.size(-1) - 1,), DAMPING)
 
