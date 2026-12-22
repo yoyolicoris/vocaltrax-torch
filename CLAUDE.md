@@ -23,8 +23,8 @@ Give both folders the same structure, commands and options: when one gets a comm
 
 ```bash
 # Fit a target; Hydra overrides are passed through
-pixi run synthesize general.iters=1000                 # PyTorch
-JAX_PLATFORMS=cpu pixi run -e jax synthesize general.iters=1000   # JAX; the default scan is about 9x slower on the GPU
+pixi run synthesize general.iters=999                 # PyTorch
+JAX_PLATFORMS=cpu pixi run -e jax synthesize general.iters=999   # JAX; the default scan is about 9x slower on the GPU
 
 # Swap config groups
 pixi run synthesize spectrogram=spec preloss=norm optimizer=adam
@@ -88,6 +88,7 @@ The parallel backends store a 44x44 matrix per sample, so memory grows with the 
   The training loop clips the entire parameter tree to [0, 1] after each update, so new parameters must follow this convention.
 - Every `smooth_every` iterations, parameters whose first dimension equals the number of frames are blended with a Savitzky-Golay smoothed version (`general.blend`).
   The filter window is 10 frames, so targets shorter than 10 frames fail at that step.
+  The loss jumps at that step and takes a while to recover, so don't stop or compare losses at a multiple of `smooth_every`.
 
 ### Frame and length conventions
 

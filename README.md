@@ -93,14 +93,15 @@ Both blocks then have the same form and run as a batch of two.
 pixi install
 
 # PyTorch
-pixi run synthesize general.target=vocaltrax/data/valentine.wav general.iters=1000
+pixi run synthesize general.target=vocaltrax/data/valentine.wav general.iters=999
 
 # JAX, with paths relative to vocaltrax/; its default backend is faster on the CPU
-JAX_PLATFORMS=cpu pixi run -e jax synthesize general.target=data/valentine.wav general.iters=1000
+JAX_PLATFORMS=cpu pixi run -e jax synthesize general.target=data/valentine.wav general.iters=999
 ```
 
 Results are saved under `logs/`.
 Options are listed in `conf/config.yaml`; set `general.sample_rate` to the rate of your file.
+The parameters are smoothed every 200 steps, which raises the loss for a while, so avoid stopping at a multiple of 200.
 If the locked philtorch build is gone, run `pixi update philtorch`.
 
 ### Tract options
@@ -119,17 +120,17 @@ Everything but `philtorch` is compiled; compile time is excluded.
 
 ### Training
 
-Median time per step on `valentine.wav` (4.5 s), and the loss after 1,000 steps (– if stopped earlier).
+Median time per step on `valentine.wav` (4.5 s), and the loss after 999 steps (– if stopped earlier).
 
 #### GPU
 
 | Implementation    | Backend                   | Time per step | Loss  |
 | ----------------- | ------------------------- | ------------- | ----- |
-| **PyTorch**       | **`philtorch`**           | **0.105 s**   | 0.757 |
-| JAX               | `associative_scan`        | 0.124 s       | 0.774 |
-| PyTorch           | `associative_scan`        | 0.140 s       | 0.755 |
-| PyTorch           | `philtorch`, exact        | 0.204 s       | 0.775 |
-| JAX               | `associative_scan`, exact | 0.278 s       | 0.779 |
+| **PyTorch**       | **`philtorch`**           | **0.105 s**   | 0.707 |
+| JAX               | `associative_scan`        | 0.124 s       | 0.722 |
+| PyTorch           | `associative_scan`        | 0.140 s       | 0.710 |
+| PyTorch           | `philtorch`, exact        | 0.204 s       | 0.717 |
+| JAX               | `associative_scan`, exact | 0.278 s       | 0.726 |
 | JAX               | `scan`                    | 2.97 s        | –     |
 | Original JAX code | `scan`                    | 4.17 s        | –     |
 
@@ -137,8 +138,8 @@ Median time per step on `valentine.wav` (4.5 s), and the loss after 1,000 steps 
 
 | Implementation    | Backend | Time per step | Loss  |
 | ----------------- | ------- | ------------- | ----- |
-| JAX               | `scan`  | 0.342 s       | 0.775 |
-| Original JAX code | `scan`  | 0.354 s       | 0.778 |
+| JAX               | `scan`  | 0.342 s       | 0.723 |
+| Original JAX code | `scan`  | 0.354 s       | 0.724 |
 
 ### Tract only
 
