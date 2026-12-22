@@ -1,44 +1,127 @@
-# VocalTrax
+# VocalTrax in PyTorch
 
-> [!NOTE]
-> Code for the **NeurIPS Audio Imagination 2024** paper **[Articulatory Synthesis of Speech and Diverse Vocal Sounds via Optimization](https://openreview.net/forum?id=kIDxwvWznF)**. You can find examples [here](https://vocaltrax.media.mit.edu/).
+A PyTorch port of [VocalTrax](https://github.com/PapayaResearch/vocaltrax) by Luke Mo, Manuel Cherep, Nikhil Singh, Quinn Langford and Pattie Maes, from the paper [Articulatory Synthesis of Speech and Diverse Vocal Sounds via Optimization](https://openreview.net/forum?id=kIDxwvWznF) ([sound examples](https://vocaltrax.media.mit.edu/)).
 
-Articulatory synthesis seeks to replicate the human voice by modeling the physics of the vocal apparatus, offering interpretable and controllable speech production. However, such methods often require careful hand-tuning to invert acoustic signals to their articulatory parameters. We present VocalTrax, a method which performs this inversion automatically via optimizing an accelerated vocal tract model implementation. Experiments on diverse vocal datasets show significant improvements over existing methods in out-of-domain speech reconstruction, while also revealing persistent challenges in matching natural voice quality.
+VocalTrax fits the controls of a vocal tract model (tongue, throat, lips and glottis) to a recording by gradient descent through the synthesizer.
+The original simulates the tract with a loop over audio samples, which is slow on GPUs.
+This port runs it as a time-varying waveguide filter with [philtorch](https://github.com/yoyolicoris/philtorch), whose GPU kernels work in parallel over time.
+One training step on a 4.5 s recording takes 0.11 s on a consumer GPU, against 0.35 s for the original on its fastest device, the CPU.
 
-> [!NOTE]
-> For our baseline comparison, we refer you to [Vocal Tract Area Estimation by Gradient Descent](https://arxiv.org/abs/2307.04702) and their [code](https://github.com/dsuedholt/vocal-tract-grad).
+- [`vocaltrax_torch/`](vocaltrax_torch) is the port, tested against the original.
+- [`vocaltrax/`](vocaltrax) is the original JAX code with [a few additions](#changes-to-the-original-code) for a fair comparison.
 
 ## Installation
 
-You can create the environment as follows
+You need Linux (x86-64), [Pixi](https://pixi.sh), and an NVIDIA GPU with a driver for CUDA 13 to get the speeds below.
+Pixi installs everything else on first use.
+PyTorch and JAX live in separate environments, `default` and `jax`.
+
+philtorch comes from an index that only keeps its latest development build.
+If the locked build is gone, run `pixi update philtorch`.
+
+## Usage
 
 ```bash
-conda create -n vocaltrax python=3.10
-conda activate vocaltrax
-pip install -r requirements.txt
+# PyTorch
+pixi run synthesize general.target=vocaltrax/data/valentine.wav general.iters=1000
+
+# JAX, where paths are relative to vocaltrax/
+pixi run -e jax synthesize general.target=data/valentine.wav general.iters=1000
 ```
 
-By default, we install JAX for CPU. You can find more details in the [JAX documentation](https://github.com/google/jax#installation) on using JAX with your accelerators. We also install [CREPE: A Convolutional Representation for Pitch Estimation](https://arxiv.org/abs/1802.06182), which requires tensorflow and it's installed for CPU by default.
+The audio and the fitted parameters (`params.json`) are saved under `logs/`, inside `vocaltrax/` for JAX.
 
-## Running
+Both versions are configured with [Hydra](https://hydra.cc/) and share the same options, listed in `conf/config.yaml` of each folder.
+Set `general.sample_rate` to the rate of your file, for example 48000 for `data/example_*.wav`.
 
-You can resynthesize a target sound as follows
+### Tract options
+
+| Option          | PyTorch                                           | JAX                                  |
+| --------------- | ------------------------------------------------- | ------------------------------------ |
+| `tract.backend` | `philtorch` (default), `scan`, `associative_scan` | `scan` (default), `associative_scan` |
+| `tract.exact`   | `false` (default), `true`                         | `false` (default), `true`            |
+
+- `scan` is the original algorithm, a loop over samples. It is always exact.
+- `philtorch` and `associative_scan` are parallel over time. They store a 44 × 44 matrix per sample, so their memory grows with the length of the recording.
+
+The original updates the tract twice per sample, which amounts to two waveguides that differ by half a sample.
+With `tract.exact=true`, the parallel backends run both and match the original to rounding error.
+By default they run one that stands for both, at half the time and memory.
+Its output differs from the original's by about 0.1 % at most in our tests, and the loss it reaches in the benchmark below is the same.
+
+## Benchmarks
+
+Measured on an NVIDIA RTX 5060 Ti (16 GB) and an Intel i7-7700K in single precision, with PyTorch 2.16, philtorch 0.9.1.dev33 and JAX 0.6.2.
+
+### Training
+
+Median time of a full training step on `valentine.wav` (4.5 s), and the loss after 60 steps:
+
+| Implementation    | Backend                   | Device | Time per step | Loss  |
+| ----------------- | ------------------------- | ------ | ------------- | ----- |
+| **PyTorch**       | **`philtorch`**           | GPU    | **0.106 s**   | 0.963 |
+| JAX               | `associative_scan`        | GPU    | 0.123 s       | 0.960 |
+| PyTorch           | `associative_scan`        | GPU    | 0.140 s       | 0.962 |
+| PyTorch           | `philtorch`, exact        | GPU    | 0.204 s       | 0.967 |
+| JAX               | `associative_scan`, exact | GPU    | 0.278 s       | 0.961 |
+| JAX               | `scan`                    | CPU    | 0.335 s       | 0.969 |
+| Original JAX code | `scan`                    | CPU    | 0.354 s       | 0.958 |
+| JAX               | `scan`                    | GPU    | 2.82 s        | –     |
+| Original JAX code | `scan`                    | GPU    | 4.17 s        | –     |
+
+"Original JAX code" is the upstream repository without the changes below.
+The two `scan` runs on the GPU were stopped after 8 steps, so they have no comparable loss.
+The other losses are equal within the variation between random seeds, about 0.01.
+
+### Tract only
+
+Median time of the forward and backward pass on 199,680 samples (4.5 s), without the compilation in the first call:
+
+| Implementation | Backend            | Device | Folded: time | Folded: memory | Exact: time | Exact: memory |
+| -------------- | ------------------ | ------ | ------------ | -------------- | ----------- | ------------- |
+| **PyTorch**    | **`philtorch`**    | GPU    | **0.103 s**  | 5.3 GB         | **0.201 s** | 10.6 GB       |
+| JAX            | `associative_scan` | GPU    | 0.116 s      | 6.3 GB         | 0.273 s     | 11.8 GB       |
+| PyTorch        | `associative_scan` | GPU    | 0.138 s      | 5.3 GB         | N.A.       | > 16 GB       |
+| JAX            | `scan` (original)  | CPU    | –            | –              | 0.314 s     | –             |
+| JAX            | `scan` (original)  | GPU    | –            | –              | 2.89 s      | 0.1 GB        |
+| PyTorch        | `scan`             | CPU    | –            | –              | 24.7 s      | –             |
+| PyTorch        | `scan`             | GPU    | –            | –              | 94.2 s      | 0.2 GB        |
+
+"Folded" is the default `tract.exact=false`, "exact" is `tract.exact=true`, and memory is the peak on the GPU.
+Everything is compiled, with `torch.compile` in PyTorch and `jax.jit` in JAX, except `philtorch`, which has its own kernels.
+
+To repeat a row:
 
 ```bash
-cd vocaltrax
-python synthesize.py general.iters=1000 general.frame_length=1024 general.hop_length=1024 general.target=data/valentine.wav
+pixi run benchmark --backend philtorch --exact --device cuda
+pixi run -e jax benchmark --backend associative_scan --exact --device cuda
 ```
 
-## Configuration
+## Changes to the original code
 
-> [!IMPORTANT]
-> We use [Hydra](https://hydra.cc/) to configure everything. The configuration can be found in `vocaltrax/conf/config.yaml`, with specific sub-configs in sub-directories of `vocaltrax/conf/`.
+`vocaltrax/` still runs the original algorithm by default, with these changes:
 
-The configs define all the parameters (e.g. spectrogram, optimizer, preloss). By default, these are the ones used for the paper. This is also where you choose the `target` file, `sample_rate`, `frame_length`, `hop_length`, `upsample_glottis`, number of iterations `iters`, learning rate `lr`, and the initial random `seed`.
+- the `associative_scan` backend, with the options above;
+- the phase of the glottal source is the cumulative sum of the pitch; the original found it with a loop over samples that rescaled the current cycle whenever the pitch changed, so its pulses land at slightly different times;
+- interpolating between frames and shaping the glottal pulses run in parallel instead of in loops, since their steps don't depend on each other;
+- `benchmark.py`, which times the tract.
 
-## Acknowledgements & Citing
+The port differs from the original in one behaviour: it raises an error if `general.sample_rate` doesn't match the file, where the original would continue with the wrong pitch.
 
-Please cite this work as follows:
+## Tests
+
+```bash
+pixi run test
+```
+
+The tests check that the exact mode of the port matches the JAX code in double precision: the tract with every backend, and the gradients of the full training loss.
+`vocaltrax_torch/tests/make_reference.py` computes the expected values.
+
+## Credits
+
+All credit for the method goes to the authors of VocalTrax.
+Please cite their paper if you use this code:
+
 ```bibtex
 @inproceedings{mo2024articulatory,
   title={Articulatory Synthesis of Speech and Diverse Vocal Sounds via Optimization},
@@ -47,6 +130,17 @@ Please cite this work as follows:
 }
 ```
 
-MC received the support of a fellowship from “la Caixa” Foundation (ID 100010434). The fellowship code is LCF/BQ/EU23/12010079.
+The PyTorch port relies on philtorch, described in [Accelerating Automatic Differentiation of Direct Form Digital Filters](https://openreview.net/forum?id=ZhwIyvtBNB):
 
-This codebase inherited a significant part from [Vocal Tract Area Estimation by Gradient Descent](https://github.com/dsuedholt/vocal-tract-grad), for which we are thankful. They, in turn, adapted code from other projects such as Pink Trombone, which we adapt transitively.
+```bibtex
+@inproceedings{yu2025accelerating,
+  title={Accelerating Automatic Differentiation of Direct Form Digital Filters},
+  author={Yu, Chin-Yun and Fazekas, György},
+  booktitle={Differentiable Systems and Scientific Machine Learning Workshop at EurIPS 2025},
+  year={2025},
+  url={https://openreview.net/forum?id=ZhwIyvtBNB}
+}
+```
+
+VocalTrax itself builds on [Vocal Tract Area Estimation by Gradient Descent](https://github.com/dsuedholt/vocal-tract-grad) and [Pink Trombone](https://dood.al/pinktrombone/).
+The code is under the original's [MIT License](LICENSE).
