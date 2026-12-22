@@ -16,9 +16,10 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
+from glottis import glottis_make_phase
 from tract import VocalTract, process_diams
 from utils import audio
-from utils.misc import mse, preloss_log
+from utils.misc import mse, preloss_log, upsample_frames
 
 assert jax.config.jax_enable_x64, "set JAX_ENABLE_X64=1"
 
@@ -34,8 +35,9 @@ def uniform(low, high, shape):
 
 # The gradient of the full loss
 f0 = jnp.asarray([[120.0], [180.0], [0.0], [150.0], [200.0]])
+phase = glottis_make_phase(upsample_frames(f0, UP), jnp.zeros(FRAME // UP), SR)
 model = VocalTract(
-    num_frames=N, upsample_factor=UP, frame_len=FRAME, sample_rate=SR, f0s=f0
+    num_frames=N, upsample_factor=UP, frame_len=FRAME, sample_rate=SR, phase=phase
 )
 key = jax.random.PRNGKey(1)
 params = model.init(jax.random.PRNGKey(0))

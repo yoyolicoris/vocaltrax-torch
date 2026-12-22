@@ -111,7 +111,7 @@ class PhysicalTract(nn.Module):
 
 class VocalTract(nn.Module):
     num_frames: int
-    f0s: chex.Array
+    phase: chex.Array
     upsample_factor: int
     frame_len: int
     sample_rate: int
@@ -153,16 +153,11 @@ class VocalTract(nn.Module):
             self.max_tenseness
         )
 
-        f0s = self.f0s
-
         tenses = upsample_frames(tenses, self.upsample_factor)
-        f0s = upsample_frames(f0s, self.upsample_factor)
 
         waveform = glottis_make_waveform(
             tenses,
-            f0s,
-            jnp.zeros(self.frame_len//self.upsample_factor),
-            self.sample_rate,
+            self.phase,
             self.key
         )
 

@@ -36,10 +36,11 @@ from omegaconf import OmegaConf
 from config import Config
 from datetime import datetime
 from tqdm import tqdm
+from glottis import glottis_make_phase
 from tract import VocalTract
 from utils.random import PRNGKey
 from utils.hydra import print_config
-from utils.misc import frameaudio, mse, jax_to_numpy
+from utils.misc import frameaudio, mse, jax_to_numpy, upsample_frames
 
 config_store = hydra.core.config_store.ConfigStore.instance()
 config_store.store(name="base_config", node=Config)
@@ -109,12 +110,17 @@ def main(cfg: Config) -> None:
     # Instantiate components
     ##############################################
 
+    phase = glottis_make_phase(
+        upsample_frames(jnp.array(freqs).reshape(len(freqs), 1), cfg.general.upsample_glottis),
+        jnp.zeros(cfg.general.frame_length // cfg.general.upsample_glottis),
+        cfg.general.sample_rate
+    )
     tract = VocalTract(
         num_frames=n_frames,
         upsample_factor=cfg.general.upsample_glottis,
         frame_len=cfg.general.frame_length,
         sample_rate=cfg.general.sample_rate,
-        f0s=jnp.array(freqs).reshape(len(freqs), 1),
+        phase=phase,
         backend=cfg.tract.backend,
         exact=cfg.tract.exact,
     )

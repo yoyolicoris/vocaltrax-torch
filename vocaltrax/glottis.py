@@ -27,32 +27,56 @@ import jax.numpy as jnp
 import chex
 from utils.misc import upsample_frames
 
-def glottis_make_waveform(
-    tenseness: chex.Array,
+def glottis_make_phase(
     freqs: chex.Array,
     frame_len: chex.Array,
     sample_rate: int,
+) -> chex.Array:
+    """
+    Position within the glottal period at each sample. It loops over the samples but only depends
+    on the frequencies, which are not optimized, so call it once.
+
+    Args:
+        freqs: [n_frames x 1]
+        frame_len: [frame_len x 1]
+    """
+    T = 1 / sample_rate
+    n_frames = freqs.shape[0]
+    if n_frames > 1:
+        n_frames -= 1
+        frame_len = jnp.shape(frame_len)[0]
+        n = frame_len * n_frames
+        wav_len = 1 / jnp.ravel(upsample_frames(freqs, frame_len))
+        t = jnp.arange(n) * T
+
+        def process_accumulate(accumulate, new):
+            ti, wav_leni = new
+            condition = ti + accumulate > wav_leni
+            accumulate = jnp.where(condition, accumulate - wav_leni, accumulate)
+            return accumulate, accumulate
+
+        _, accumulate = jax.lax.scan(process_accumulate, 0.0, (t, wav_len))
+        t += accumulate
+
+        t /= wav_len
+    else:
+        n = frame_len
+        wav_len = 1 / freqs[0]
+        t = jnp.mod(jnp.arange(n) * T, wav_len) / wav_len
+    return t
+
+def glottis_make_waveform(
+    tenseness: chex.Array,
+    t: chex.Array,
     key: jax.random.PRNGKey,
 ) -> chex.Array:
     """
     Args:
         tenseness: [n_frames x 1]
-        freqs: [n_frames x 1]
-        frame_len: [frame_len x 1]
+        t: output of glottis_make_phase
     """
-    T = 1 / sample_rate
-    n_frames = tenseness.shape[0]
-    if n_frames > 1:
-        n_frames -= 1
-        frame_len = jnp.shape(frame_len)[0]
-        freqs = jnp.ravel(upsample_frames(freqs, frame_len))
-        # Position within the glottal cycle. Unvoiced samples stay at its start, which is silent
-        t = jnp.where(freqs > 0, jnp.cumsum(freqs * T) % 1, 0.0)
-    else:
-        n = frame_len
-        wav_len = 1 / freqs[0]
-        t = jnp.mod(jnp.arange(n) * T, wav_len) / wav_len
-
+    n_frames = tenseness.shape[0] - 1
+    frame_len = t.size // n_frames
     keys = jax.random.split(key, n_frames)
     def one_frame(tensenessi, t_slice, key):
         params = setup_lf(tensenessi)

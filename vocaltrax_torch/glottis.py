@@ -29,7 +29,10 @@ from .utils.misc import upsample_frames
 
 
 def glottal_phase(freqs: Tensor, frame_len: int, sample_rate: int) -> Tensor:
-    """Position within the glottal cycle of every sample, in [0, 1).
+    """Position within the glottal cycle of every sample.
+
+    It loops over the samples but only depends on f0, which is not optimised, so call
+    it once.
 
     Args:
         freqs: f0 in Hz of shape (n_frames + 1, 1), 0 when unvoiced.
@@ -39,10 +42,15 @@ def glottal_phase(freqs: Tensor, frame_len: int, sample_rate: int) -> Tensor:
     Returns:
         Tensor of shape (n_frames, frame_len).
     """
-    freqs = upsample_frames(freqs, frame_len)
-    phase = torch.cumsum(freqs / sample_rate, 0) % 1
-    # unvoiced samples stay at the start of the cycle, which is silent
-    return torch.where(freqs > 0, phase, 0.0).view(-1, frame_len)
+    periods = 1 / upsample_frames(freqs, frame_len)[:, 0]
+    accumulate = 0.0
+    phase = []
+    for i, period in enumerate(periods.tolist()):
+        t = i / sample_rate
+        if t + accumulate > period:
+            accumulate -= period
+        phase.append((t + accumulate) / period)
+    return freqs.new_tensor(phase).view(-1, frame_len)
 
 
 def glottis_make_waveform(tenseness: Tensor, phase: Tensor, noise: Tensor) -> Tensor:
