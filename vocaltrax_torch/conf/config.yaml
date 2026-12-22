@@ -1,0 +1,95 @@
+# Copyright (c) 2025
+# Manuel Cherep <mcherep@mit.edu>
+# Nikhil Singh <nsingh1@mit.edu>
+# Luke Mo <lukemo@mit.edu>
+# Quinn Langford <langford@mit.edu>
+
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+
+##################
+# Defaults
+##################
+
+defaults:
+  - _self_
+  - spectrogram: melspec
+  - preloss: log
+  - optimizer: adamw
+
+#######################
+# General Settings
+#######################
+
+general:
+  # Directory to log results
+  log_dir: ${hydra:runtime.cwd}/logs
+  # Log frequency
+  log_every: 200
+  # Directory to find target sounds
+  target: ${hydra:runtime.cwd}/vocaltrax/data/valentine.wav
+
+  # Sampling rate for the target
+  sample_rate: 44100
+  # Frame length
+  frame_length: 1024
+  # Hop length
+  hop_length: 1024
+  # Upsample glottis
+  upsample_glottis: 8
+
+  # Number of iterations
+  iters: 2000
+  # Learning rate
+  lr: 0.01
+
+  # Smoothing blend
+  blend: 0.5
+  # Smoothing frequency
+  smooth_every: 200
+
+  # Audio processing parameters
+  n_fft: 512
+  win_length: 512
+  audio_hop_length: 256
+  pad: 0
+  power: 2.0
+  n_mels: 64
+  f_min: 60.0
+  f_max: 7800.0
+
+######################
+# Tract Settings
+######################
+
+tract:
+  # Simulation backend: philtorch, scan (step by step like JAX) or associative_scan
+  backend: philtorch
+  # Reproduce the JAX model exactly, at about twice the cost. See tract.py.
+  # Ignored by the scan backend, which is always exact.
+  exact: false
+
+######################
+# System Settings
+######################
+
+system:
+  # Random seed for reproducibility
+  seed: 42
+  # Device to run process on. Options: ["cpu", "cuda"]
+  device: cuda

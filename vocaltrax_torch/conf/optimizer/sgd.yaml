@@ -1,0 +1,4 @@
+# SGD optimizer
+name: sgd
+fun:
+  _target_: torch.optim.SGD

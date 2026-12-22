@@ -1,0 +1,6 @@
+# AdamW optimizer
+name: adamw
+fun:
+  _target_: torch.optim.AdamW
+  # optax default; torch uses 0.01
+  weight_decay: 1e-4
