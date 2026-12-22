@@ -1,0 +1,60 @@
+[workspace]
+authors = ["Chin-Yun Yu <chin-yun.yu@qmul.ac.uk>"]
+channels = ["conda-forge"]
+name = "vocaltrax"
+platforms = ["linux-64"]
+version = "0.1.0"
+
+# Shared by both environments
+[pypi-dependencies]
+numpy = "*"
+scipy = "*"
+soundfile = "*"
+hydra-core = "*"
+rich = "*"
+tqdm = "*"
+
+# Only Python comes from conda-forge; PyTorch and the rest are from PyPI.
+[feature.torch.dependencies]
+python = "3.15.*"
+
+[feature.torch.pypi-dependencies]
+torch = ">=2.16.0, <3"
+torchaudio = "*"
+torchcrepe = "*"
+pytest = "*"
+# CUDA 13 build of philtorch's dev branch. The index keeps only the newest build, so
+# when the locked wheel is gone, run `pixi update philtorch`.
+philtorch = { version = ">=0.9.1.dev33", index = "https://yoyolicoris.github.io/philtorch/whl/dev/cu13/" }
+
+# Reproduces the original JAX implementation, which needs Python 3.10: from 3.11 on,
+# dataclasses reject the array default of PhysicalTract.base_diams.
+[feature.jax.dependencies]
+python = "3.10.*"
+setuptools = "<81" # crepe's setup.py and resampy import pkg_resources
+pip = "*"
+
+[feature.jax.pypi-options]
+no-build-isolation = ["crepe"]
+
+[feature.jax.pypi-dependencies]
+jax = { version = "*", extras = ["cuda12"] }
+optax = "*"
+flax = "*"
+chex = "*"
+audax = "*"
+crepe = "*"
+tensorflow-cpu = "*" # for crepe; on the GPU it would compete with JAX for memory
+
+[environments]
+default = ["torch"]
+jax = ["jax"]
+
+[feature.jax.tasks]
+synthesize = { cmd = "python synthesize.py", cwd = "vocaltrax" }
+benchmark = { cmd = "python benchmark.py", cwd = "vocaltrax" }
+
+[feature.torch.tasks]
+synthesize = { cmd = "python -m vocaltrax_torch.synthesize", default-environment = "default" }
+benchmark = { cmd = "python -m vocaltrax_torch.benchmark", default-environment = "default" }
+test = "pytest vocaltrax_torch/tests"
