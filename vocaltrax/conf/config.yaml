@@ -57,8 +57,6 @@ tract:
   # How to run the waveguide. Options: ["scan", "associative_scan"]
   # "scan" is the original loop over samples; "associative_scan" is parallel over time, for GPUs
   backend: scan
-  # Match "scan" exactly with "associative_scan", at twice the time and memory
-  exact: false
 
 ######################
 # System Settings

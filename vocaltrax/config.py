@@ -97,8 +97,6 @@ class Optimizer:
 class Tract:
     # How to run the waveguide. Options: ["scan", "associative_scan"]
     backend: str
-    # Match "scan" exactly with "associative_scan", at twice the time and memory
-    exact: bool
 
 ######################
 # System Settings

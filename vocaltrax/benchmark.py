@@ -18,18 +18,14 @@ FRAME_SIZE = 1024
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--backend", choices=("scan", "associative_scan"), default="scan")
-    parser.add_argument("--exact", action="store_true", help="ignored by scan (always exact)")
     parser.add_argument("--device", help="cpu or cuda, by default the one JAX picks")
-    parser.add_argument("--frames", type=int, default=196)
+    parser.add_argument("--frames", type=int, default=98)
     args = parser.parse_args()
 
     device = jax.devices(args.device)[0]
     jax.config.update("jax_default_device", device)
     samples = (args.frames - 1) * FRAME_SIZE
-    header = (
-        f"backend={args.backend} exact={args.exact or args.backend == 'scan'} "
-        f"device={device.platform} frames={args.frames} samples={samples}"
-    )
+    header = f"backend={args.backend} device={device.platform} frames={args.frames} samples={samples}"
 
     diams_key, source_key = jax.random.split(jax.random.PRNGKey(0))
     diams = jax.random.uniform(diams_key, (args.frames, 44)) * 2 + 0.4
@@ -38,7 +34,7 @@ def main() -> None:
     def simulate(diams, source):
         if args.backend == "scan":
             return process_diams(source, diams, frame_size=FRAME_SIZE)
-        return process_diams_associative(source, diams, frame_size=FRAME_SIZE, exact=args.exact)
+        return process_diams_associative(source, diams, frame_size=FRAME_SIZE)
 
     def loss(diams, source):
         return (simulate(diams, source) ** 2).mean()

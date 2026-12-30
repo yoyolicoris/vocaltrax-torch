@@ -125,7 +125,6 @@ class VocalTract(nn.Module):
     lip_reflection: float = -0.85
 
     backend: str = "scan"
-    exact: bool = False
 
     def setup(self):
         if self.backend not in ("scan", "associative_scan"):
@@ -167,8 +166,7 @@ class VocalTract(nn.Module):
                 diams,
                 self.glottal_reflection,
                 self.lip_reflection,
-                frame_size=self.frame_len,
-                exact=self.exact
+                frame_size=self.frame_len
             )
 
         return process_diams(

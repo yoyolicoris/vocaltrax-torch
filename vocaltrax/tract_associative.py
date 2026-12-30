@@ -33,11 +33,14 @@ DAMPING = 0.999
 
 def _sample(state, even, odd, source, glottal_reflection, lip_reflection):
     """
-    The two updates that tract.process_diams runs per sample, for the waves fed at the first one.
+    Two consecutive updates of tract.process_diams, on one of its two sets of waves. For the set
+    fed at the first update of a sample these are the two updates of that sample, and for the set
+    fed at the second they are that update and the first one of the next sample.
 
     R[i] leaves junction i and L[i] junction i + 1, and each update moves every wave by one
-    junction. Between samples these waves have all just left an odd junction, so the state is R at
-    the odd indices, then L at the even ones; the other half of the 2 * size waves are zero.
+    junction. Before and after the two updates, the waves of a set have all just left an odd
+    junction, so the state is R at the odd indices, then L at the even ones; the other half of the
+    2 * size waves belong to the other set.
 
     Args:
         even: reflections at the inner even junctions, which scatter first
@@ -70,26 +73,22 @@ def _compose(first, second):
 
 
 # flax runs the model eagerly in init, where the intermediates would not fit on a GPU without jit
-@partial(jax.jit, static_argnames=("frame_size", "exact"))
+@partial(jax.jit, static_argnames=("frame_size",))
 def process_diams_associative(
     input: chex.Array,
     diameters: chex.Array,
     glottal_reflection: float = 0.75,
     lip_reflection: float = -0.85,
-    frame_size: int = 1024,
-    exact: bool = False
+    frame_size: int = 1024
 ) -> chex.Array:
     """
     tract.process_diams with jax.lax.associative_scan, which is parallel over time.
 
     process_diams updates the tube twice per sample and feeds it both times. The two inputs excite
-    two sets of waves that never meet: the first scatters at the even junctions with the reflection
-    r[n] and at the odd ones with r[n], the second with r[n] and r[n + 1].
-
-    Args:
-        exact: run both sets, which reproduces process_diams at twice the time and memory. By
-            default one set stands for both, with the midpoint r[n + 1/2] at the odd junctions,
-            which is the same for a static tract and very close for a moving one.
+    two sets of waves that never meet. For the input of sample n, the first set scatters at the even
+    and at the odd junctions with the reflections r[n], and the second set with r[n] at the even
+    junctions and r[n + 1] at the odd ones. Both sets run here, which reproduces process_diams to
+    rounding error.
     """
     size = diameters.shape[1]
     if size % 2:
@@ -109,9 +108,6 @@ def process_diams_associative(
         _, h = jax.lax.associative_scan(_compose, maps)
         return h[:, size // 2 - 1]  # R[size - 1]
 
-    if exact:
-        first, second = jax.vmap(lip_wave)(jnp.stack([r, r_next]))
-    else:
-        first = second = lip_wave((r + r_next) / 2)
+    first, second = jax.vmap(lip_wave)(jnp.stack([r, r_next]))
     # The second set reaches the lips in the first half of the next sample
     return (first + jnp.concatenate([jnp.zeros(1, second.dtype), second[:-1]])) * 0.25

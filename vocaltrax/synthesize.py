@@ -122,7 +122,6 @@ def main(cfg: Config) -> None:
         sample_rate=cfg.general.sample_rate,
         phase=phase,
         backend=cfg.tract.backend,
-        exact=cfg.tract.exact,
     )
     init_key = PRNG_key.split()
     params = tract.init(init_key)
