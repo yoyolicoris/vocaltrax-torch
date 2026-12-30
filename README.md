@@ -36,9 +36,7 @@ With $`\mathbf{h}_e`$ the waves that arrive at the even junctions, $`\mathbf{h}_
 \begin{bmatrix} 0 \\ B_e \end{bmatrix} x[n],
 ```
 
-where $`A_e`$ scatters at the even junctions, $`A_o`$ at the odd ones, and $`B_e`$ feeds in the source at the glottis, junction 0.
-What leaves an even junction is at an odd one a step later, so $`A_e`$ and $`B_e`$ are in the row of $`\mathbf{h}_o`$.
-
+where $`A_e`$ scatters at the even junctions, $`A_o`$ at the odd ones, and $`B_e`$ feeds in the source at the glottis.
 Audio sample $`m`$ comes from the wave that arrives at the lips after each of its two steps:
 
 ```math
