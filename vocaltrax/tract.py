@@ -199,17 +199,12 @@ def process_diams(
 
     # Vectorized update functions
     def update_junctions(R, L, reflection, input_sample):
-        junction_outR = jnp.zeros(size + 1)
-        junction_outL = jnp.zeros(size + 1)
-
-        junction_outR = junction_outR.at[0].set(
-            L[0] * glottal_reflection + input_sample
-        )
-        junction_outL = junction_outL.at[size].set(R[size - 1] * lip_reflection)
-
+        # Not with .at[].set, whose constant indices JAX 0.12 saves for every sample
         w = reflection * (R[:-1] + L[1:])
-        junction_outR = junction_outR.at[1:-1].set(R[:-1] - w)
-        junction_outL = junction_outL.at[1:-1].set(L[1:] + w)
+        junction_outR = jnp.concatenate(
+            [L[:1] * glottal_reflection + input_sample, R[:-1] - w, jnp.zeros(1)]
+        )
+        junction_outL = jnp.concatenate([jnp.zeros(1), L[1:] + w, R[-1:] * lip_reflection])
 
         return junction_outR, junction_outL
 

@@ -104,14 +104,14 @@ Median time per step on `valentine.wav` (4.5 s), and the loss after 999 steps (�
 | **PyTorch**                | **`philtorch`**    | **0.188 s**   | 0.715 |
 | JAX                        | `associative_scan` | 0.223 s       | 0.714 |
 | PyTorch                    | `associative_scan` | 0.287 s       | 0.717 |
-| JAX                        | `scan`             | 4.91 s        | –     |
+| JAX                        | `scan`             | 2.58 s        | –     |
 | Original JAX code, patched | `scan`             | 5.33 s        | –     |
 
 #### CPU
 
 | Implementation             | Backend | Time per step | Loss  |
 | -------------------------- | ------- | ------------- | ----- |
-| JAX                        | `scan`  | 0.495 s       | 0.714 |
+| JAX                        | `scan`  | 0.266 s       | 0.712 |
 | Original JAX code, patched | `scan`  | 0.517 s       | 0.715 |
 
 ### Tract only
@@ -125,14 +125,14 @@ Median time of the forward and backward pass on 199,680 samples (4.5 s), and its
 | **PyTorch**    | **`philtorch`**    | **0.186 s** | 10.5 GB |
 | JAX            | `associative_scan` | 0.216 s     | 11.8 GB |
 | PyTorch        | `associative_scan` | 0.284 s     | 13.4 GB |
-| JAX            | `scan`             | 3.68 s      | 0.2 GB  |
+| JAX            | `scan`             | 3.07 s      | 0.3 GB  |
 | PyTorch        | `scan`             | 94.2 s      | 0.2 GB  |
 
 #### CPU
 
 | Implementation | Backend | Time    |
 | -------------- | ------- | ------- |
-| JAX            | `scan`  | 0.459 s |
+| JAX            | `scan`  | 0.230 s |
 | PyTorch        | `scan`  | 24.7 s  |
 
 ### Repeat a tract-only row
@@ -150,6 +150,7 @@ pixi run benchmark-jax --backend associative_scan --device cuda
 - Added the `associative_scan` backend and a benchmark.
 - The glottal phase is computed once instead of at every step.
 - Frame interpolation and glottal pulse shaping run in parallel.
+- The `scan` loop builds its arrays with `concatenate` instead of index updates, which are slow in JAX 0.12.
 - Two small fixes for current versions of Python and JAX.
 
 ## Credits
