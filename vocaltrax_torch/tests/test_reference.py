@@ -1,4 +1,4 @@
-"""The exact mode must match the JAX code, whose values make_reference.py computes."""
+"""The port must match the JAX code, whose values make_reference.py computes."""
 
 import pathlib
 
@@ -38,7 +38,6 @@ def test_tract(reference, backend):
         source,
         diams,
         frame_size=int(reference["tract_frame"]),
-        exact=True,
         backend=backend,
     )
     grads = torch.autograd.grad(audio, (source, diams), reference["cotangent"])
@@ -50,7 +49,7 @@ def test_tract(reference, backend):
 def test_training_loss(reference):
     """The whole model and loss, and the gradient of every parameter."""
     f0 = reference["f0"]
-    model = VocalTract(len(f0), f0, 8, 1024, 44100, exact=True)
+    model = VocalTract(len(f0), f0, 8, 1024, 44100)
     model.to(f0.device)
     physical = model.physical
     params = {

@@ -80,9 +80,6 @@ general:
 tract:
   # Simulation backend: philtorch, scan (step by step like JAX) or associative_scan
   backend: philtorch
-  # Reproduce the JAX model exactly, at about twice the cost. See tract.py.
-  # Ignored by the scan backend, which is always exact.
-  exact: false
 
 ######################
 # System Settings

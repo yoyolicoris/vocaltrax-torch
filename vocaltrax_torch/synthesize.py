@@ -121,7 +121,6 @@ def main(cfg: DictConfig) -> None:
         frame_len=frame_length,
         sample_rate=cfg.general.sample_rate,
         f0s=freqs[:, None],
-        exact=cfg.tract.exact,
         backend=cfg.tract.backend,
     ).to(device)
 

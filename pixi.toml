@@ -25,7 +25,7 @@ torchcrepe = "*"
 pytest = "*"
 # CUDA 13 build of philtorch's dev branch. The index keeps only the newest build, so
 # when the locked wheel is gone, run `pixi update philtorch`.
-philtorch = { version = ">=0.9.1.dev33", index = "https://yoyolicoris.github.io/philtorch/whl/dev/cu13/" }
+philtorch = { version = ">=0.9.1.dev37", index = "https://yoyolicoris.github.io/philtorch/whl/dev/cu13/" }
 
 # Reproduces the original JAX implementation, which needs Python 3.10: from 3.11 on,
 # dataclasses reject the array default of PhysicalTract.base_diams.

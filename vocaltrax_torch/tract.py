@@ -24,21 +24,15 @@
 
 """Differentiable vocal tract.
 
-The tract is a lattice of 44 tube sections. The original JAX code updates all of
-its junctions twice per audio sample, holding the reflection coefficients ``k``
-and the input ``x`` for both updates, and averages the two outputs. In such a
-lattice the waves split into two sets that never interact (a wave crosses one
-section per update, so junction index plus update count keeps its parity), and
-holding ``x`` excites both. Each set is an ordinary half-rate waveguide
-(one state per section at the audio rate) as computed by philtorch:
+The tract is a tube of 44 sections. For every audio sample, the original JAX code
+updates all of its junctions twice, holding the reflection coefficients ``k`` and
+the input ``x`` for both updates. It adds the two outputs at the lips and scales
+the audio by 0.25 overall. This is philtorch's waveguide run at twice the audio
+rate. All backends give the JAX output to rounding error.
 
-* ``exact=True`` runs both, as a batch of two. Both use ``k[n]`` at the even
-  junctions; at the odd ones one uses ``k[n]`` and the other ``k[n + 1]``.
-  This reproduces the JAX output to rounding error.
-* ``exact=False`` runs one, with ``k[n + 1/2]`` at the odd junctions. The sets
-  differ only through the change of ``k`` within a sample, which is tiny.
-
-Both end with the 2-tap average of consecutive samples.
+A wave crosses one section per update, so the waves split into two halves that
+never meet. philtorch and the ``"associative_scan"`` backend run them as a batch
+of two models, with one state per section and one step per audio sample.
 """
 
 from collections.abc import Callable
@@ -93,7 +87,6 @@ class VocalTract(nn.Module):
         upsample_factor: glottis sub-frames per frame.
         frame_len: samples per frame.
         sample_rate: sampling rate in Hz.
-        exact: see the module docstring. Ignored by the ``"scan"`` backend.
         backend: one of :data:`BACKENDS`.
     """
 
@@ -109,7 +102,6 @@ class VocalTract(nn.Module):
         upsample_factor: int,
         frame_len: int,
         sample_rate: int,
-        exact: bool = False,
         backend: str = "philtorch",
     ):
         super().__init__()
@@ -119,7 +111,6 @@ class VocalTract(nn.Module):
             raise ValueError(f"unknown backend {backend!r}, choose from {BACKENDS}")
         self.upsample_factor = upsample_factor
         self.frame_len = frame_len
-        self.exact = exact
         self.backend = backend
         self.scan_fn = compile_scan(backend)
 
@@ -149,7 +140,6 @@ class VocalTract(nn.Module):
             self.glottal_reflection,
             self.lip_reflection,
             frame_size=self.frame_len,
-            exact=self.exact,
             backend=self.backend,
             scan_fn=self.scan_fn,
         )
@@ -188,7 +178,6 @@ def process_diams(
     glottal_reflection: float = 0.75,
     lip_reflection: float = -0.85,
     frame_size: int = 1024,
-    exact: bool = False,
     backend: str = "philtorch",
     scan_fn: Callable | None = None,
 ) -> Tensor:
@@ -200,9 +189,8 @@ def process_diams(
         glottal_reflection: reflection at the glottis.
         lip_reflection: reflection at the lips.
         frame_size: samples per frame.
-        exact: see the module docstring. Ignored by ``backend="scan"``.
         backend: ``"philtorch"``, ``"scan"`` (a step-by-step counterpart of the
-            JAX simulation, always exact) or ``"associative_scan"``.
+            JAX simulation) or ``"associative_scan"``.
         scan_fn: compiled scan from :func:`compile_scan`. Default: run eagerly.
 
     Returns:
@@ -229,37 +217,30 @@ def process_diams(
         ],
         1,
     )
-    next_k = torch.cat([k[1:], k[-1:]])
-    odd = torch.arange(k.size(1), device=k.device) % 2 == 1
-    if exact:
-        k = torch.stack([k, torch.where(odd, next_k, k)])
-    else:
-        k = torch.where(odd, torch.lerp(k, next_k, 0.5), k)
-    # The wave that reaches the lips at the end of a sample is read at the next step,
-    # so run one more. Its k and x are never used.
-    k = F.pad(k, (0, 0, 0, 1))
-    x = F.pad(input, (0, 1))
-    gain = k.new_full((k.size(-1) - 1,), DAMPING)
-
+    # Two updates per sample, holding k and the input
+    k = k.repeat_interleave(2, 0)
+    x = input.repeat_interleave(2)
+    gain = k.new_full((k.size(1) - 1,), DAMPING)
     if backend == "philtorch":
-        y = _run_philtorch(k, x, gain)
+        lips = _run_philtorch(k, x, gain)
     else:
-        y = _run_associative_scan(k, x, gain, scan_fn or _associative_states)
-    first, second = y if exact else (y, y)
-    return (first[1:] + second[:-1]) * 0.25
+        lips = _run_associative_scan(k, x, gain, scan_fn or _associative_states)
+    return lips.view(-1, 2).sum(1) * 0.25
 
 
 def _run_philtorch(k: Tensor, x: Tensor, gain: Tensor) -> Tensor:
-    """R_S of the waveguide(s) ``k`` (..., N, S + 1) driven at junction 0 by ``x`` (N,)."""
+    """The wave that arrives at the lips after each update, of shape (2N,).
+
+    ``k`` (2N, S + 1) and the input ``x`` (2N,) at junction 0 have one row per update.
+    """
+    # The output at step m is read before update m, so run one more step.
+    # Its k and x are never used.
+    k = F.pad(k, (0, 0, 0, 1))
+    x = F.pad(x, (0, 1))
     y = waveguide(
-        k,
-        x[:, None].expand(*k.shape[:-1], 1),
-        right_in_idx=0,
-        out_idx=None,
-        right_out_idx=-1,
-        gain=gain.expand(k.size(-2), -1),
+        k, x[:, None], out_idx=None, right_out_idx=-1, gain=gain.expand(len(k), -1)
     )
-    return y[..., 0]
+    return y[1:, 0]
 
 
 def _compose(first: tuple[Tensor, Tensor], second: tuple[Tensor, Tensor]):
@@ -277,28 +258,28 @@ def _associative_states(A: Tensor, b: Tensor) -> Tensor:
 def _run_associative_scan(
     k: Tensor, x: Tensor, gain: Tensor, scan_fn: Callable
 ) -> Tensor:
-    """Same as :func:`_run_philtorch`, by composing the state updates in parallel."""
-    k = k.movedim(-2, 0)  # time first: (N, [batch,] S + 1)
-    batch = k.shape[:-1]
-    order = k.size(-1) - 1
-    A, B, C, D = wg2ss(
-        k.reshape(-1, order + 1),
-        right_in_idx=0,
-        out_idx=None,
-        right_out_idx=-1,
-        gain=gain,
+    """Same as :func:`_run_philtorch`, by composing the state updates in parallel.
+
+    A state of the whole tube would need an 88x88 matrix per update. Instead, the two
+    halves of the waves run as a batch of two half-rate models of 44 states.
+    """
+    sections = k.size(1) - 1
+    if sections % 2:
+        raise ValueError(f"the number of sections must be even, got {sections}")
+
+    # The first half starts one update earlier, from rest: (2N, 2, S + 1) and (2N, 2)
+    k = torch.stack([F.pad(k, (0, 0, 1, -1)), k], 1)
+    x = torch.stack([F.pad(x, (1, -1)), x], 1)
+    # even junctions scatter at the first update of a pair, odd ones at the second
+    odd_junction = torch.arange(sections + 1, device=k.device) % 2 == 1
+    k = torch.where(odd_junction, k[1::2], k[::2])
+    A, B, _, _ = wg2ss(
+        k.flatten(0, 1), out_idx=None, right_out_idx=-1, gain=gain, half_rate=True
     )
-    x = x.view(-1, *[1] * (len(batch) - 1), 1, 1)
-    A = A.reshape(*batch, order, order)
-    b = B.reshape(*batch, order, 1) * x
-    states = scan_fn(A, b)
-    # state before each step, starting from rest
-    states = torch.cat([torch.zeros_like(states[:1]), states[:-1]])
-    C = C.expand(batch.numel(), -1, -1).reshape(*batch, 1, order)
-    y = C @ states
-    if D is not None:
-        y = y + D.expand(batch.numel(), -1, -1).reshape(*batch, 1, 1) * x
-    return y[..., 0, 0].movedim(0, -1)
+    A, B = A.unflatten(0, (-1, 2)), B.unflatten(0, (-1, 2))
+    states = scan_fn(A, B * x[::2, :, None, None])
+    # the last state is the wave that arrives at the lips
+    return states[..., -1, 0].flatten()
 
 
 def _scan_simulation(

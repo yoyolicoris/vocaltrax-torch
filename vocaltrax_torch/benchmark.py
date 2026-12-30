@@ -19,12 +19,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--backend", choices=BACKENDS, default="philtorch")
     parser.add_argument(
-        "--exact", action="store_true", help="ignored by scan (always exact)"
-    )
-    parser.add_argument(
         "--device", default="cuda" if torch.cuda.is_available() else "cpu"
     )
-    parser.add_argument("--frames", type=int, default=196)
+    parser.add_argument("--frames", type=int, default=98)
     parser.add_argument(
         "--profile", action="store_true", help="also print the costliest operators"
     )
@@ -33,8 +30,8 @@ def main() -> None:
     cuda = args.device == "cuda"
     samples = (args.frames - 1) * FRAME_SIZE
     header = (
-        f"backend={args.backend} exact={args.exact or args.backend == 'scan'} "
-        f"device={args.device} frames={args.frames} samples={samples}"
+        f"backend={args.backend} device={args.device} "
+        f"frames={args.frames} samples={samples}"
     )
 
     torch.manual_seed(0)
@@ -47,7 +44,6 @@ def main() -> None:
             source,
             diams,
             frame_size=FRAME_SIZE,
-            exact=args.exact,
             backend=args.backend,
             scan_fn=scan_fn,
         )

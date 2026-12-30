@@ -102,7 +102,7 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/ef/55/6dc6d6bb953bdfc52519a0059592c52b6e3b8ad51cf8256dffceb55b0610/setuptools-84.2.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/ef/6f/94535c450d44a68ef0b43d7a5e54c0e5ecda2ca3db7daec5d54c8d94e0d8/nvidia_cudnn_cu13-9.28.1.4-py3-none-manylinux_2_27_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/f3/6a/0fa5bfa0587d7d9285b6d07bfbd1b27bd73cfd934119bd58998e77550c4d/platformdirs-4.16.0-py3-none-any.whl
-      - pypi: https://github.com/yoyolicoris/philtorch/releases/download/cuda-dev/philtorch-0.9.1.dev33%2Bcu13-cp311-abi3-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl
+      - pypi: https://github.com/yoyolicoris/philtorch/releases/download/cuda-dev/philtorch-0.9.1.dev37%2Bcu13-cp311-abi3-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl
   jax:
     channels:
     - url: https://conda.anaconda.org/conda-forge/
@@ -2730,10 +2730,10 @@ packages:
   - setuptools-scm>=7,<10 ; extra == 'dev'
   - setuptools>=64 ; extra == 'dev'
   requires_python: '>=3.10'
-- pypi: https://github.com/yoyolicoris/philtorch/releases/download/cuda-dev/philtorch-0.9.1.dev33%2Bcu13-cp311-abi3-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl
+- pypi: https://github.com/yoyolicoris/philtorch/releases/download/cuda-dev/philtorch-0.9.1.dev37%2Bcu13-cp311-abi3-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl
   name: philtorch
-  version: 0.9.1.dev33+cu13
-  sha256: 730e5c3f5b7bb4951bcd6ad8a78a2f245db0cbb73b1dad96d9b12829d7bd884b
+  version: 0.9.1.dev37+cu13
+  sha256: 0d6f6a4eae7c381270a12107a113f0a3f317133586fac5c1fb91aaeb89efedda
   index: https://yoyolicoris.github.io/philtorch/whl/dev/cu13/
   requires_dist:
   - torch>=2.12.0
