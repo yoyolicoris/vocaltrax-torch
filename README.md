@@ -36,7 +36,9 @@ With $`\mathbf{h}_e`$ the waves that arrive at the even junctions, $`\mathbf{h}_
 \begin{bmatrix} 0 \\ B_e \end{bmatrix} x[n],
 ```
 
-where $`A_e`$ scatters at the even junctions, $`A_o`$ at the odd ones, and $`B_e`$ feeds in the source at the glottis.
+where $`A_e`$ scatters at the even junctions, $`A_o`$ at the odd ones, and $`B_e`$ feeds in the source at the glottis, junction 0.
+What leaves an even junction is at an odd one a step later, so $`A_e`$ and $`B_e`$ are in the row of $`\mathbf{h}_o`$.
+
 Audio sample $`m`$ comes from the wave that arrives at the lips after each of its two steps:
 
 ```math
@@ -115,7 +117,7 @@ Median time per step on `valentine.wav` (4.5 s), and the loss after 999 steps (â
 
 ### Tract only
 
-Median time and peak memory of the forward and backward pass on 199,680 samples (4.5 s).
+Median time of the forward and backward pass on 199,680 samples (4.5 s), and its peak memory on the GPU.
 
 #### GPU
 
@@ -129,14 +131,14 @@ Median time and peak memory of the forward and backward pass on 199,680 samples 
 
 #### CPU
 
-| Implementation | Backend | Time    | Memory  |
-| -------------- | ------- | ------- | ------- |
-| JAX            | `scan`  | 0.314 s | 0.14 GB |
-| PyTorch        | `scan`  | 24.7 s  | 0.21 GB |
+| Implementation | Backend | Time    |
+| -------------- | ------- | ------- |
+| JAX            | `scan`  | 0.314 s |
+| PyTorch        | `scan`  | 24.7 s  |
 
 ### Repeat a tract-only row
 
-Use `--device cpu` for the CPU; memory is only printed for the GPU.
+Use `--device cpu` for the CPU.
 
 ```bash
 pixi run benchmark --backend philtorch --device cuda
