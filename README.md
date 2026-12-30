@@ -9,7 +9,7 @@ A PyTorch port of [VocalTrax](https://github.com/PapayaResearch/vocaltrax), whic
 
 ### The original system
 VocalTrax models the tract as a tube of 44 sections, each carrying a wave $`f_j^+`$ towards the lips and a wave $`f_j^-`$ towards the glottis.
-At every step, each junction between two sections transmits and reflects both waves, by a coefficient $`k_j`$ that follows from their areas (leaving out a small damping):
+At every step, each junction between two sections transmits and reflects both waves, by a coefficient $`k_j`$ that follows from their areas:
 
 ```math
 \begin{aligned}
@@ -17,6 +17,8 @@ f_{j+1}^+[n+1] &= (1 + k_j[n])\,f_j^+[n] - k_j[n]\,f_{j+1}^-[n], \\
 f_j^-[n+1] &= k_j[n]\,f_j^+[n] + (1 - k_j[n])\,f_{j+1}^-[n].
 \end{aligned}
 ```
+
+Each step also damps the waves slightly, which is left out here.
 
 The original runs two steps per audio sample in a loop, both with the same coefficients and source.
 The steps are tiny and each one waits for the last, so a GPU can't speed them up.
@@ -34,7 +36,7 @@ With $`\mathbf{h}_e`$ the waves that arrive at the even junctions, $`\mathbf{h}_
 \begin{bmatrix} 0 \\ B_e \end{bmatrix} x[n],
 ```
 
-where $`A_e`$ scatters at the even junctions and $`A_o`$ at the odd ones.
+where $`A_e`$ scatters at the even junctions, $`A_o`$ at the odd ones, and $`B_e`$ feeds in the source at the glottis.
 Audio sample $`m`$ comes from the wave that arrives at the lips after each of its two steps:
 
 ```math
@@ -56,7 +58,6 @@ It also uses that two steps in a row combine into a block-diagonal matrix:
 ```
 
 The 88 waves are two halves that never meet, so they run as a batch of two filters with 44 states and one step per audio sample.
-The `associative_scan` backends do the same.
 
 ## Usage
 
@@ -70,10 +71,11 @@ pixi run synthesize general.target=vocaltrax/data/valentine.wav general.iters=99
 JAX_PLATFORMS=cpu pixi run -e jax synthesize general.target=data/valentine.wav general.iters=999
 ```
 
+If `pixi install` can't find philtorch, run `pixi update philtorch`; its index only keeps the newest build.
+
 Results are saved under `logs/`.
 Options are listed in `conf/config.yaml`; set `general.sample_rate` to the rate of your file.
 The parameters are smoothed every 200 steps, which raises the loss for a while, so avoid stopping at a multiple of 200.
-If the locked philtorch build is gone, run `pixi update philtorch`.
 
 ### Tract options
 
@@ -82,7 +84,7 @@ If the locked philtorch build is gone, run `pixi update philtorch`.
 | `tract.backend` | `philtorch` (default), `scan`, `associative_scan` | `scan` (default), `associative_scan` |
 
 `scan` is the original loop.
-All of them give the same output, to rounding error.
+`associative_scan` is the same parallel scan as philtorch's, using the framework's own function.
 
 ## Benchmarks
 
@@ -132,7 +134,9 @@ Median time and peak memory of the forward and backward pass on 199,680 samples 
 | JAX            | `scan`  | 0.314 s | 0.14 GB |
 | PyTorch        | `scan`  | 24.7 s  | 0.21 GB |
 
-To repeat a row:
+### Repeat a tract-only row
+
+Use `--device cpu` for the CPU; memory is only printed for the GPU.
 
 ```bash
 pixi run benchmark --backend philtorch --device cuda
