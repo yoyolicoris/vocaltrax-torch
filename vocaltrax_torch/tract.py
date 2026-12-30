@@ -208,7 +208,8 @@ def process_diams(
         scan_fn = scan_fn or _scan_simulation
         return scan_fn(reflections, input, glottal_reflection, lip_reflection)
 
-    # junction coefficients k_0..k_S
+    # Junction coefficients k_0..k_S. philtorch's left-going waves have the opposite sign
+    # of the original's, which flips every reflection but the glottal one.
     k = torch.cat(
         [
             reflections.new_full((n, 1), glottal_reflection),

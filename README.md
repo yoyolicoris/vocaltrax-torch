@@ -21,8 +21,6 @@ f_j^-[n+1] &= k_j[n]\,f_j^+[n] + (1 - k_j[n])\,f_{j+1}^-[n].
 The original runs two steps per audio sample in a loop, both with the same coefficients and source.
 The steps are tiny and each one waits for the last, so a GPU can't speed them up.
 
-The notation is that of [philtorch](https://github.com/yoyolicoris/philtorch); the original code stores $`f_j^-`$ and $`k_j`$ with the opposite sign.
-
 ### As a state space
 A step is linear, and moves every wave to a neighbouring junction: from an even one to an odd one, or the other way round.
 With $`\mathbf{h}_e`$ the waves that arrive at the even junctions, $`\mathbf{h}_o`$ those that arrive at the odd ones, and $`x`$ the glottal source,
@@ -43,7 +41,7 @@ Audio sample $`m`$ comes from the wave that arrives at the lips after each of it
 y[m] = \frac{f_{44}^+[2m+1] + f_{44}^+[2m+2]}{4}.
 ```
 
-This is the waveguide filter of philtorch, run at twice the audio rate with every coefficient and source sample repeated.
+This is the waveguide filter of [philtorch](https://github.com/yoyolicoris/philtorch), run at twice the audio rate with every coefficient and source sample repeated.
 The port therefore matches the original to rounding error.
 
 ### Parallel over time
