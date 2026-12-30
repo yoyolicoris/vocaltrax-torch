@@ -19,7 +19,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--backend", choices=("scan", "associative_scan"), default="scan")
     parser.add_argument("--device", help="cpu or cuda, by default the one JAX picks")
-    parser.add_argument("--frames", type=int, default=98)
+    parser.add_argument("--frames", type=int, default=196)
     args = parser.parse_args()
 
     device = jax.devices(args.device)[0]

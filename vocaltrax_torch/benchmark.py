@@ -21,7 +21,7 @@ def main() -> None:
     parser.add_argument(
         "--device", default="cuda" if torch.cuda.is_available() else "cpu"
     )
-    parser.add_argument("--frames", type=int, default=98)
+    parser.add_argument("--frames", type=int, default=196)
     parser.add_argument(
         "--profile", action="store_true", help="also print the costliest operators"
     )

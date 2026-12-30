@@ -81,7 +81,7 @@ The original updates the tube twice per sample with the same reflections and sou
 Running it for one step per sample would double the length of the tube and halve its resonances.
 These updates split the waves into two halves that never meet, which all the parallel backends run as a batch of two.
 The parallel backends store two 44x44 matrices per sample, one for each half, so memory grows with the length of the target.
-PyTorch's `associative_scan` needs the most: training on the default target runs out of memory on a 16 GB GPU.
+PyTorch's `associative_scan` needs the most: training on the default target only fits a 16 GB GPU with `PYTORCH_ALLOC_CONF=expandable_segments:True`, which avoids memory fragmentation.
 
 ### Parameter conventions
 

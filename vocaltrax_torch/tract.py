@@ -40,7 +40,7 @@ from collections.abc import Callable
 import torch
 import torch.nn.functional as F
 from philtorch.lpv import waveguide
-from philtorch.lti.conversions import wg2ss
+from philtorch.lti import wg2ss
 from torch import Tensor, nn
 from torch._higher_order_ops.associative_scan import associative_scan
 from torch._higher_order_ops.scan import scan

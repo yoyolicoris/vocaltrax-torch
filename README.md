@@ -90,11 +90,11 @@ All of them give the same output, to rounding error.
 
 NVIDIA RTX 5060 Ti (16 GB) and Intel i7-7700K, single precision, PyTorch 2.16, philtorch 0.9.1.dev37, JAX 0.6.2.
 Everything but `philtorch` is compiled; compile time is excluded.
+PyTorch's `associative_scan` ran with `PYTORCH_ALLOC_CONF=expandable_segments:True`; without it, it runs out of memory.
 
 ### Training
 
 Median time per step on `valentine.wav` (4.5 s), and the loss after 999 steps (– if stopped earlier).
-N.A. means out of memory.
 
 #### GPU
 
@@ -102,7 +102,7 @@ N.A. means out of memory.
 | ----------------- | ------------------ | ------------- | ----- |
 | **PyTorch**       | **`philtorch`**    | **0.188 s**   | 0.715 |
 | JAX               | `associative_scan` | 0.277 s       | 0.726 |
-| PyTorch           | `associative_scan` | N.A.          | N.A.  |
+| PyTorch           | `associative_scan` | 0.287 s       | 0.717 |
 | JAX               | `scan`             | 2.97 s        | –     |
 | Original JAX code | `scan`             | 4.17 s        | –     |
 
@@ -115,29 +115,30 @@ N.A. means out of memory.
 
 ### Tract only
 
-Median time and peak memory of the forward and backward pass on 99,328 samples (2.3 s), about half the length above.
+Median time and peak memory of the forward and backward pass on 199,680 samples (4.5 s).
 
 #### GPU
 
 | Implementation | Backend            | Time        | Memory  |
 | -------------- | ------------------ | ----------- | ------- |
-| **PyTorch**    | **`philtorch`**    | **0.091 s** | 5.2 GB  |
-| JAX            | `associative_scan` | 0.126 s     | 5.5 GB  |
-| PyTorch        | `associative_scan` | 0.140 s     | 6.7 GB  |
-| JAX            | `scan`             | 1.38 s      | 0.07 GB |
-| PyTorch        | `scan`             | 44.6 s      | 0.09 GB |
+| **PyTorch**    | **`philtorch`**    | **0.186 s** | 10.5 GB |
+| JAX            | `associative_scan` | 0.273 s     | 11.8 GB |
+| PyTorch        | `associative_scan` | 0.284 s     | 13.4 GB |
+| JAX            | `scan`             | 2.89 s      | 0.1 GB  |
+| PyTorch        | `scan`             | 94.2 s      | 0.2 GB  |
 
 #### CPU
 
 | Implementation | Backend | Time    | Memory  |
 | -------------- | ------- | ------- | ------- |
-| JAX            | `scan`  | 0.150 s | 0.07 GB |
-| PyTorch        | `scan`  | 11.7 s  | 0.12 GB |
+| JAX            | `scan`  | 0.314 s | 0.14 GB |
+| PyTorch        | `scan`  | 24.7 s  | 0.21 GB |
 
 To repeat a row:
 
 ```bash
 pixi run benchmark --backend philtorch --device cuda
+PYTORCH_ALLOC_CONF=expandable_segments:True pixi run benchmark --backend associative_scan --device cuda
 pixi run -e jax benchmark --backend associative_scan --device cuda
 ```
 
