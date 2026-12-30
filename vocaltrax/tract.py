@@ -25,6 +25,7 @@
 import jax
 import jax.numpy as jnp
 import chex
+from dataclasses import field
 from flax import linen as nn
 from tongue import Tongue
 from constriction import ThroatConstriction, LipConstriction
@@ -38,12 +39,12 @@ class PhysicalTract(nn.Module):
     min_diam: float = 0.2
     max_diam: float = 1.5
     num_segments: int = 44
-    base_diams: chex.Array = jnp.array([0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 1.1,
+    base_diams: chex.Array = field(default_factory=lambda: jnp.array([0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 1.1,
                                         1.1, 1.1, 1.1, 1.1, 1.5, 1.5, 1.5, 1.5,
                                         1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5,
                                         1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5,
                                         1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5,
-                                        1.5, 1.5, 1.5, 1.5])
+                                        1.5, 1.5, 1.5, 1.5]))
 
     def setup(self):
         tongue = Tongue()

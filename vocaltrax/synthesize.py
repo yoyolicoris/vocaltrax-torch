@@ -181,7 +181,7 @@ def main(cfg: Config) -> None:
 
         # Clip parameters between [0, 1]
         params = jax.tree_util.tree_map(
-            lambda x: jnp.clip(x, a_min=0, a_max=1),
+            lambda x: jnp.clip(x, 0, 1),
             params
         )
 

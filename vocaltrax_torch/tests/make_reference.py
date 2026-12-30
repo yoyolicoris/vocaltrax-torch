@@ -2,7 +2,7 @@
 
 Run from the repository root::
 
-    JAX_PLATFORMS=cpu JAX_ENABLE_X64=1 pixi run -e jax python vocaltrax_torch/tests/make_reference.py
+    JAX_PLATFORMS=cpu JAX_ENABLE_X64=1 pixi run python vocaltrax_torch/tests/make_reference.py
 """
 
 import pathlib
