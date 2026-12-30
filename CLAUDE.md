@@ -29,7 +29,7 @@ JAX_PLATFORMS=cpu pixi run -e jax synthesize general.iters=999   # JAX; the defa
 # Swap config groups
 pixi run synthesize spectrogram=spec preloss=norm optimizer=adam
 
-# Tests that the port's exact mode matches JAX (on CPU, and on CUDA if available)
+# Tests that every backend of the port matches JAX (on CPU, and on CUDA if available)
 pixi run test
 pixi run pytest vocaltrax_torch/tests -k philtorch
 
@@ -37,15 +37,15 @@ pixi run pytest vocaltrax_torch/tests -k philtorch
 JAX_PLATFORMS=cpu JAX_ENABLE_X64=1 pixi run -e jax python vocaltrax_torch/tests/make_reference.py
 
 # Time one tract backend, with the same flags for both
-pixi run benchmark --backend associative_scan --exact --device cuda
-pixi run -e jax benchmark --backend associative_scan --exact --device cuda
+pixi run benchmark --backend associative_scan --device cuda
+pixi run -e jax benchmark --backend associative_scan --device cuda
 
 # Format the port (not vocaltrax/, which keeps upstream's style)
 pixi exec ruff format vocaltrax_torch
 ```
 
 There is no linter config or build step.
-The tests only cover the exact mode, so after a change to the folded mode, the default, compare its output with the exact one.
+The tests don't cover `associative_scan` in JAX, so after a change to it, compare it with `scan` in float64.
 `philtorch` comes from an index that only keeps its newest development build, so if the locked wheel is gone, run `pixi update philtorch`.
 
 `vocaltrax/` is not a package: its imports (`from tract import ...`), Hydra `_target_` paths and default paths assume that directory as the working directory, which the pixi task sets.
@@ -76,11 +76,12 @@ Forward model in `VocalTract.__call__`:
 ### Tract backends
 
 `tract.backend` selects how the waveguide runs: `scan` (default) or `associative_scan` in JAX, and `philtorch` (default), `scan` or `associative_scan` in PyTorch.
-The original updates the tube twice per sample, which excites two sets of waves that never meet.
-With `tract.exact=true`, the parallel backends run both sets and reproduce `scan` to rounding error.
-By default they run one set ("folded"), with the reflections of the odd junctions taken half a sample later, at half the time and memory.
-Both modes average two readings of the wave at the lips, as the original does; the README derives them.
-The parallel backends store a 44x44 matrix per sample, so memory grows with the length of the target.
+All of them must give the same output to rounding error.
+The original updates the tube twice per sample with the same reflections and source, so `philtorch` runs its native-rate waveguide for two steps per sample, with both repeated.
+Running it for one step per sample would double the length of the tube and halve its resonances.
+These updates split the waves into two halves that never meet, which all the parallel backends run as a batch of two.
+The parallel backends store two 44x44 matrices per sample, one for each half, so memory grows with the length of the target.
+PyTorch's `associative_scan` needs the most: training on the default target runs out of memory on a 16 GB GPU.
 
 ### Parameter conventions
 

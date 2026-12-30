@@ -8,84 +8,57 @@ A PyTorch port of [VocalTrax](https://github.com/PapayaResearch/vocaltrax), whic
 ## How it works
 
 ### The original system
-VocalTrax models the tract as a tube of 44 sections, each carrying a wave $`R_j`$ towards the lips and a wave $`L_j`$ towards the glottis.
-Every junction between two sections reflects part of both waves, by a coefficient $`r_j`$ that follows from their areas (leaving out a small damping):
+VocalTrax models the tract as a tube of 44 sections, each carrying a wave $`f_j^+`$ towards the lips and a wave $`f_j^-`$ towards the glottis.
+At every step, each junction between two sections transmits and reflects both waves, by a coefficient $`k_j`$ that follows from their areas (leaving out a small damping):
 
 ```math
 \begin{aligned}
-R_{j+1} &\leftarrow R_j - r_j\,(R_j + L_{j+1}), \\
-L_j &\leftarrow L_{j+1} + r_j\,(R_j + L_{j+1}).
+f_{j+1}^+[n+1] &= (1 + k_j[n])\,f_j^+[n] - k_j[n]\,f_{j+1}^-[n], \\
+f_j^-[n+1] &= k_j[n]\,f_j^+[n] + (1 - k_j[n])\,f_{j+1}^-[n].
 \end{aligned}
 ```
 
-All 88 waves are updated twice per audio sample, at $`n`$ and $`n + 1/2`$, in a loop.
-The updates are tiny and each one waits for the last, so a GPU can't speed them up.
+The original runs two steps per audio sample in a loop, both with the same coefficients and source.
+The steps are tiny and each one waits for the last, so a GPU can't speed them up.
+
+The notation is that of [philtorch](https://github.com/yoyolicoris/philtorch); the original code stores $`f_j^-`$ and $`k_j`$ with the opposite sign.
 
 ### As a state space
-An update is linear, and moves every wave to a neighbouring junction: from an even one to an odd one, or the other way round.
-With $`\mathbf{z}_\text{e}`$ the waves that arrive at the even junctions and $`\mathbf{z}_\text{o}`$ those that arrive at the odd ones,
+A step is linear, and moves every wave to a neighbouring junction: from an even one to an odd one, or the other way round.
+With $`\mathbf{h}_e`$ the waves that arrive at the even junctions, $`\mathbf{h}_o`$ those that arrive at the odd ones, and $`x`$ the glottal source,
 
 ```math
-\begin{bmatrix} \mathbf{z}_\text{e} \\ \mathbf{z}_\text{o} \end{bmatrix}\!\left[n + \tfrac{1}{2}\right]
+\begin{bmatrix} \mathbf{h}_e[n+1] \\ \mathbf{h}_o[n+1] \end{bmatrix}
 =
-\begin{bmatrix} \mathbf{0} & \mathbf{O}[n] \\ \mathbf{E}[n] & \mathbf{0} \end{bmatrix}
-\begin{bmatrix} \mathbf{z}_\text{e} \\ \mathbf{z}_\text{o} \end{bmatrix}\![n]
+\begin{bmatrix} 0 & A_o[n] \\ A_e[n] & 0 \end{bmatrix}
+\begin{bmatrix} \mathbf{h}_e[n] \\ \mathbf{h}_o[n] \end{bmatrix}
 +
-\begin{bmatrix} \mathbf{0} \\ \mathbf{b} \end{bmatrix} x[n],
+\begin{bmatrix} 0 \\ B_e \end{bmatrix} x[n],
 ```
 
-where $`\mathbf{E}`$ scatters at the even junctions and $`\mathbf{O}`$ at the odd ones.
-
-### One step per sample
-The updates at $`n`$ and $`n + 1/2`$ combine into a block-diagonal matrix:
+where $`A_e`$ scatters at the even junctions and $`A_o`$ at the odd ones.
+Audio sample $`m`$ comes from the wave that arrives at the lips after each of its two steps:
 
 ```math
-\begin{bmatrix} \mathbf{0} & \mathbf{O}[n + \tfrac{1}{2}] \\ \mathbf{E}[n + \tfrac{1}{2}] & \mathbf{0} \end{bmatrix}
-\begin{bmatrix} \mathbf{0} & \mathbf{O}[n] \\ \mathbf{E}[n] & \mathbf{0} \end{bmatrix}
+y[m] = \frac{f_{44}^+[2m+1] + f_{44}^+[2m+2]}{4}.
+```
+
+This is the waveguide filter of philtorch, run at twice the audio rate with every coefficient and source sample repeated.
+The port therefore matches the original to rounding error.
+
+### Parallel over time
+In this form the steps no longer have to run one by one: philtorch computes them using parallel scan on the GPU, along with their gradients.
+It also uses that two steps in a row combine into a block-diagonal matrix:
+
+```math
+\begin{bmatrix} 0 & A_o[n+1] \\ A_e[n+1] & 0 \end{bmatrix}
+\begin{bmatrix} 0 & A_o[n] \\ A_e[n] & 0 \end{bmatrix}
 =
-\begin{bmatrix} \mathbf{O}[n + \tfrac{1}{2}]\,\mathbf{E}[n] & \mathbf{0} \\ \mathbf{0} & \mathbf{E}[n + \tfrac{1}{2}]\,\mathbf{O}[n] \end{bmatrix}.
+\begin{bmatrix} A_o[n+1]\,A_e[n] & 0 \\ 0 & A_e[n+1]\,A_o[n] \end{bmatrix}.
 ```
 
-The 88 waves are therefore two sets of 44 that never meet, and the tract is a state space with one step per sample, $`\mathbf{h}[n+1] = \mathbf{A}[n]\,\mathbf{h}[n] + \mathbf{B}[n]\,x[n]`$.
-In this form the steps no longer have to run one by one.
-[philtorch](https://github.com/yoyolicoris/philtorch) computes them using parallel scan on the GPU, along with their gradients.
-
-### Exact version
-The original uses the same reflections and source for both updates of a sample.
-The state is all 88 waves, $`\mathbf{h} = (\mathbf{z}_\text{e}, \mathbf{z}_\text{o})`$, with
-
-```math
-\mathbf{A}[n] = \begin{bmatrix} \mathbf{O}[n]\,\mathbf{E}[n] & \mathbf{0} \\ \mathbf{0} & \mathbf{E}[n]\,\mathbf{O}[n] \end{bmatrix},
-\qquad
-\mathbf{B}[n] = \begin{bmatrix} \mathbf{O}[n]\,\mathbf{b} \\ \mathbf{b} \end{bmatrix}.
-```
-
-With $`s`$ the wave that arrives at the lips, the output is
-
-```math
-y[n] = \frac{s[n + \tfrac{1}{2}] + s[n+1]}{4}.
-```
-
-
-### Folded version
-The two blocks apply the same matrices in a different order, so they are nearly the same filter.
-We keep only the first one, with $`\mathbf{O}`$ taken halfway to the next sample.
-The state is 44 waves, $`\mathbf{h} = \mathbf{z}_\text{e}`$, with
-
-```math
-\mathbf{A}[n] = \mathbf{O}[n + \tfrac{1}{2}]\,\mathbf{E}[n],
-\qquad
-\mathbf{B}[n] = \mathbf{O}[n + \tfrac{1}{2}]\,\mathbf{b},
-\qquad
-y[n] = \frac{s[n] + s[n+1]}{4}.
-```
-
-This takes half the time and memory, and in our tests the output differs from the original's by at most 0.3 %, when the tract jumps to a random shape every frame.
-
-### Running the exact version with philtorch  
-The waveguide filter of philtorch always scatters at the even junctions first, but the second block starts at the odd ones.
-We therefore track its waves half a sample later, $`\mathbf{h}_2[n] = \mathbf{O}[n]\,\mathbf{z}_\text{o}[n]`$, which turns its $`A`$ and $`B`$ matrices into $`\mathbf{O}[n+1]\,\mathbf{E}[n]`$ and $`\mathbf{O}[n+1]\,\mathbf{b}`$.
-Both blocks then have the same form and run as a batch of two.
+The 88 waves are two halves that never meet, so they run as a batch of two filters with 44 states and one step per audio sample.
+The `associative_scan` backends do the same.
 
 ## Usage
 
@@ -109,30 +82,29 @@ If the locked philtorch build is gone, run `pixi update philtorch`.
 | Option          | PyTorch                                           | JAX                                  |
 | --------------- | ------------------------------------------------- | ------------------------------------ |
 | `tract.backend` | `philtorch` (default), `scan`, `associative_scan` | `scan` (default), `associative_scan` |
-| `tract.exact`   | `false` (default), `true`                         | `false` (default), `true`            |
 
-`scan` is the original loop, and always exact.
+`scan` is the original loop.
+All of them give the same output, to rounding error.
 
 ## Benchmarks
 
-NVIDIA RTX 5060 Ti (16 GB) and Intel i7-7700K, single precision, PyTorch 2.16, philtorch 0.9.1.dev33, JAX 0.6.2.
+NVIDIA RTX 5060 Ti (16 GB) and Intel i7-7700K, single precision, PyTorch 2.16, philtorch 0.9.1.dev37, JAX 0.6.2.
 Everything but `philtorch` is compiled; compile time is excluded.
 
 ### Training
 
 Median time per step on `valentine.wav` (4.5 s), and the loss after 999 steps (– if stopped earlier).
+N.A. means out of memory.
 
 #### GPU
 
-| Implementation    | Backend                   | Time per step | Loss  |
-| ----------------- | ------------------------- | ------------- | ----- |
-| **PyTorch**       | **`philtorch`**           | **0.105 s**   | 0.707 |
-| JAX               | `associative_scan`        | 0.124 s       | 0.722 |
-| PyTorch           | `associative_scan`        | 0.140 s       | 0.710 |
-| PyTorch           | `philtorch`, exact        | 0.204 s       | 0.717 |
-| JAX               | `associative_scan`, exact | 0.278 s       | 0.726 |
-| JAX               | `scan`                    | 2.97 s        | –     |
-| Original JAX code | `scan`                    | 4.17 s        | –     |
+| Implementation    | Backend            | Time per step | Loss  |
+| ----------------- | ------------------ | ------------- | ----- |
+| **PyTorch**       | **`philtorch`**    | **0.188 s**   | 0.715 |
+| JAX               | `associative_scan` | 0.277 s       | 0.726 |
+| PyTorch           | `associative_scan` | N.A.          | N.A.  |
+| JAX               | `scan`             | 2.97 s        | –     |
+| Original JAX code | `scan`             | 4.17 s        | –     |
 
 #### CPU
 
@@ -143,30 +115,30 @@ Median time per step on `valentine.wav` (4.5 s), and the loss after 999 steps (�
 
 ### Tract only
 
-Median time of the forward and backward pass on 199,680 samples (4.5 s).
+Median time and peak memory of the forward and backward pass on 99,328 samples (2.3 s), about half the length above.
 
 #### GPU
 
-| Implementation | Backend            | Folded: time | Folded: memory | Exact: time | Exact: memory |
-| -------------- | ------------------ | ------------ | -------------- | ----------- | ------------- |
-| **PyTorch**    | **`philtorch`**    | **0.103 s**  | 5.3 GB         | **0.201 s** | 10.6 GB       |
-| JAX            | `associative_scan` | 0.116 s      | 6.3 GB         | 0.273 s     | 11.8 GB       |
-| PyTorch        | `associative_scan` | 0.138 s      | 5.3 GB         | N.A.        | > 16 GB       |
-| JAX            | `scan`             | –            | –              | 2.89 s      | 0.1 GB        |
-| PyTorch        | `scan`             | –            | –              | 94.2 s      | 0.2 GB        |
+| Implementation | Backend            | Time        | Memory  |
+| -------------- | ------------------ | ----------- | ------- |
+| **PyTorch**    | **`philtorch`**    | **0.091 s** | 5.2 GB  |
+| JAX            | `associative_scan` | 0.126 s     | 5.5 GB  |
+| PyTorch        | `associative_scan` | 0.140 s     | 6.7 GB  |
+| JAX            | `scan`             | 1.38 s      | 0.07 GB |
+| PyTorch        | `scan`             | 44.6 s      | 0.09 GB |
 
 #### CPU
 
 | Implementation | Backend | Time    | Memory  |
 | -------------- | ------- | ------- | ------- |
-| JAX            | `scan`  | 0.314 s | 0.15 GB |
-| PyTorch        | `scan`  | 24.7 s  | 0.29 GB |
+| JAX            | `scan`  | 0.150 s | 0.07 GB |
+| PyTorch        | `scan`  | 11.7 s  | 0.12 GB |
 
 To repeat a row:
 
 ```bash
-pixi run benchmark --backend philtorch --exact --device cuda
-pixi run -e jax benchmark --backend associative_scan --exact --device cuda
+pixi run benchmark --backend philtorch --device cuda
+pixi run -e jax benchmark --backend associative_scan --device cuda
 ```
 
 ## Changes to the original code
