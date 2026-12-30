@@ -19,12 +19,13 @@ Give both folders the same structure, commands and options: when one gets a comm
 
 ## Commands
 
-[Pixi](https://pixi.sh) manages one environment per implementation: `default` (PyTorch, Python 3.15) and `jax` (Python 3.10, which the original code needs).
+[Pixi](https://pixi.sh) manages one environment for both implementations; the tasks of the JAX code end in `-jax`.
+Python stays at 3.13 and numpy below 2.5 because of Hydra and TensorFlow, which CREPE needs; `pixi.toml` has the details.
 
 ```bash
 # Fit a target; Hydra overrides are passed through
 pixi run synthesize general.iters=999                 # PyTorch
-JAX_PLATFORMS=cpu pixi run -e jax synthesize general.iters=999   # JAX; the default scan is about 9x slower on the GPU
+JAX_PLATFORMS=cpu pixi run synthesize-jax general.iters=999   # JAX; the default scan is about 10x slower on the GPU
 
 # Swap config groups
 pixi run synthesize spectrogram=spec preloss=norm optimizer=adam
@@ -34,11 +35,11 @@ pixi run test
 pixi run pytest vocaltrax_torch/tests -k philtorch
 
 # Regenerate the reference values, after a change to the JAX model
-JAX_PLATFORMS=cpu JAX_ENABLE_X64=1 pixi run -e jax python vocaltrax_torch/tests/make_reference.py
+JAX_PLATFORMS=cpu JAX_ENABLE_X64=1 pixi run python vocaltrax_torch/tests/make_reference.py
 
 # Time one tract backend, with the same flags for both
 pixi run benchmark --backend associative_scan --device cuda
-pixi run -e jax benchmark --backend associative_scan --device cuda
+pixi run benchmark-jax --backend associative_scan --device cuda
 
 # Format the port (not vocaltrax/, which keeps upstream's style)
 pixi exec ruff format vocaltrax_torch

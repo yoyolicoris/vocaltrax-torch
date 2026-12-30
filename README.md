@@ -68,7 +68,7 @@ pixi install
 pixi run synthesize general.target=vocaltrax/data/valentine.wav general.iters=999
 
 # JAX, with paths relative to vocaltrax/; its default backend is faster on the CPU
-JAX_PLATFORMS=cpu pixi run -e jax synthesize general.target=data/valentine.wav general.iters=999
+JAX_PLATFORMS=cpu pixi run synthesize-jax general.target=data/valentine.wav general.iters=999
 ```
 
 If `pixi install` can't find philtorch, run `pixi update philtorch`; its index only keeps the newest build.
@@ -88,30 +88,31 @@ The parameters are smoothed every 200 steps, which raises the loss for a while, 
 
 ## Benchmarks
 
-NVIDIA RTX 5060 Ti (16 GB) and Intel i7-7700K, single precision, PyTorch 2.16, philtorch 0.9.1.dev37, JAX 0.6.2.
+NVIDIA RTX 5060 Ti (16 GB) and Intel i7-7700K, single precision, PyTorch 2.16, philtorch 0.9.1.dev37, JAX 0.12.2.
 Everything but `philtorch` is compiled; compile time is excluded.
 PyTorch's `associative_scan` ran with `PYTORCH_ALLOC_CONF=expandable_segments:True`; without it, it runs out of memory.
 
 ### Training
 
 Median time per step on `valentine.wav` (4.5 s), and the loss after 999 steps (– if stopped earlier).
+"Patched" is the original with only the two fixes that it needs to run on current versions of Python and JAX.
 
 #### GPU
 
-| Implementation    | Backend            | Time per step | Loss  |
-| ----------------- | ------------------ | ------------- | ----- |
-| **PyTorch**       | **`philtorch`**    | **0.188 s**   | 0.715 |
-| JAX               | `associative_scan` | 0.277 s       | 0.726 |
-| PyTorch           | `associative_scan` | 0.287 s       | 0.717 |
-| JAX               | `scan`             | 2.97 s        | –     |
-| Original JAX code | `scan`             | 4.17 s        | –     |
+| Implementation             | Backend            | Time per step | Loss  |
+| -------------------------- | ------------------ | ------------- | ----- |
+| **PyTorch**                | **`philtorch`**    | **0.188 s**   | 0.715 |
+| JAX                        | `associative_scan` | 0.223 s       | 0.714 |
+| PyTorch                    | `associative_scan` | 0.287 s       | 0.717 |
+| JAX                        | `scan`             | 4.91 s        | –     |
+| Original JAX code, patched | `scan`             | 5.33 s        | –     |
 
 #### CPU
 
-| Implementation    | Backend | Time per step | Loss  |
-| ----------------- | ------- | ------------- | ----- |
-| JAX               | `scan`  | 0.342 s       | 0.723 |
-| Original JAX code | `scan`  | 0.354 s       | 0.724 |
+| Implementation             | Backend | Time per step | Loss  |
+| -------------------------- | ------- | ------------- | ----- |
+| JAX                        | `scan`  | 0.495 s       | 0.714 |
+| Original JAX code, patched | `scan`  | 0.517 s       | 0.715 |
 
 ### Tract only
 
@@ -122,16 +123,16 @@ Median time of the forward and backward pass on 199,680 samples (4.5 s), and its
 | Implementation | Backend            | Time        | Memory  |
 | -------------- | ------------------ | ----------- | ------- |
 | **PyTorch**    | **`philtorch`**    | **0.186 s** | 10.5 GB |
-| JAX            | `associative_scan` | 0.273 s     | 11.8 GB |
+| JAX            | `associative_scan` | 0.216 s     | 11.8 GB |
 | PyTorch        | `associative_scan` | 0.284 s     | 13.4 GB |
-| JAX            | `scan`             | 2.89 s      | 0.1 GB  |
+| JAX            | `scan`             | 3.68 s      | 0.2 GB  |
 | PyTorch        | `scan`             | 94.2 s      | 0.2 GB  |
 
 #### CPU
 
 | Implementation | Backend | Time    |
 | -------------- | ------- | ------- |
-| JAX            | `scan`  | 0.314 s |
+| JAX            | `scan`  | 0.459 s |
 | PyTorch        | `scan`  | 24.7 s  |
 
 ### Repeat a tract-only row
@@ -141,7 +142,7 @@ Use `--device cpu` for the CPU.
 ```bash
 pixi run benchmark --backend philtorch --device cuda
 PYTORCH_ALLOC_CONF=expandable_segments:True pixi run benchmark --backend associative_scan --device cuda
-pixi run -e jax benchmark --backend associative_scan --device cuda
+pixi run benchmark-jax --backend associative_scan --device cuda
 ```
 
 ## Changes to the original code
@@ -149,6 +150,7 @@ pixi run -e jax benchmark --backend associative_scan --device cuda
 - Added the `associative_scan` backend and a benchmark.
 - The glottal phase is computed once instead of at every step.
 - Frame interpolation and glottal pulse shaping run in parallel.
+- Two small fixes for current versions of Python and JAX.
 
 ## Credits
 
