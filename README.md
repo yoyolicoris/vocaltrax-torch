@@ -43,7 +43,7 @@ Audio sample $`m`$ comes from the wave that arrives at the lips after each of it
 y[m] = \frac{f_{44}^+[2m+1] + f_{44}^+[2m+2]}{4}.
 ```
 
-This is the waveguide filter of [philtorch](https://github.com/yoyolicoris/philtorch), run at twice the audio rate with every coefficient and source sample repeated.
+This is the waveguide filter of [philtorch](https://philtorch.readthedocs.io/en/latest/api/generated/philtorch.lpv.waveguide.html), run at twice the audio rate with every coefficient and source sample repeated.
 The port therefore matches the original to rounding error.
 
 ### Parallel over time
